@@ -26,11 +26,22 @@ class OutboundMessagesController < ApplicationController
       return
     end
 
-    if @message.record_provider_status!(status)
+    if @message.record_provider_status!(status, report: delivery_report)
       head :ok
     else
       head :bad_request
     end
   end
 
+  private
+
+  # Why the provider gave up on the message, and the network it was handed
+  # to, as Vonage sends them with a final status ("error": {"title": 1340,
+  # "detail": "…"}, "destination": {"network_code": "20801"}). Kept for
+  # support, never shown; nil when the callback carries neither.
+  def delivery_report
+    error = params[:error].respond_to?(:permit) ? params[:error].permit(:title, :detail, :type).to_h : {}
+    network = params[:destination].respond_to?(:permit) ? params[:destination].permit(:network_code).to_h : {}
+    { "error" => error.presence, "network_code" => network["network_code"].presence }.compact.presence
+  end
 end

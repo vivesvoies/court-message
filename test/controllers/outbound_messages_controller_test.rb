@@ -45,6 +45,40 @@ class OutboundMessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "delivered", @message.reload.status
   end
 
+  test "should keep why the provider rejected a message" do
+    # As Vonage's Messages API sends it (JSON body).
+    body = {
+      message_uuid: @message.outbound_uuid, status: "rejected", channel: "sms",
+      error: { type: "https://developer.vonage.com/api-errors/messages#1340", title: 1340, detail: "The message was rejected by the carrier" },
+      destination: { network_code: "20801" }
+    }.to_json
+
+    post outbound_messages_path, params: body, headers: { "Content-Type" => "application/json" }
+
+    assert_response :ok
+    @message.reload
+    assert_equal "rejected", @message.status
+    assert_equal(
+      { "error" => { "type" => "https://developer.vonage.com/api-errors/messages#1340", "title" => 1340, "detail" => "The message was rejected by the carrier" },
+        "network_code" => "20801" },
+      @message.provider_info["delivery_report"]
+    )
+  end
+
+  test "should keep what the message already knew about its provider" do
+    @message.update!(provider_info: { "message_uuid" => @message.outbound_uuid })
+
+    post outbound_messages_path, params: { message_uuid: @message.outbound_uuid, status: "delivered", destination: { network_code: "20815" } }
+
+    assert_equal({ "message_uuid" => @message.outbound_uuid, "delivery_report" => { "network_code" => "20815" } }, @message.reload.provider_info)
+  end
+
+  test "should store nothing extra when the callback carries no details" do
+    post outbound_messages_path, params: { message_uuid: @message.outbound_uuid, status: "delivered", error: "not a hash" }
+
+    assert_nil @message.reload.provider_info
+  end
+
   test "should refuse unknown statuses" do
     post outbound_messages_path, params: { message_uuid: @message.outbound_uuid, status: "bogus" }
 
