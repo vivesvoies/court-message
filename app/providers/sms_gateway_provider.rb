@@ -6,8 +6,8 @@
 # an outbound UUID and leaves the message queued (status stays "unsent");
 # the gateway claims it on its next poll and reports the real outcome
 # through PATCH /gateway/v1/messages/:uuid.
-class SmsGatewayProvider
-  def send(from:, to:, content:)
-    ProviderResult.new(success: true, queued: true, message_uuid: SecureRandom.uuid)
+class SmsGatewayProvider < Provider
+  def submit(from:, to:, content:)
+    Provider::Result.new(success: true, queued: true, message_uuid: SecureRandom.uuid)
   end
 end
