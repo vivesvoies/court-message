@@ -5,6 +5,9 @@
     },
     {
       "command": "*/10 * * * * bundle exec rake sms_gateway:failover"
+    },
+    {
+      "command": "13 6 * * 1 bundle exec rake reports:weekly"
     }
   ]
 }

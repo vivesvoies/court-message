@@ -1,0 +1,27 @@
+<% period = "du #{l(@report.from.to_date, format: :long)} au #{l(@report.to.to_date, format: :long)}" %>
+<h1 style="font-size:18px">Envois <%= period %></h1>
+<% @report.lines.each do |line| %>
+  <h2 style="font-size:16px;margin-top:24px">
+    <%= line.phone_line.phone.phony_formatted(format: :national) %>
+    (<%= line.phone_line.sms_gateway_provider? ? "SIM" : "Vonage" %>)
+  </h2>
+  <table cellpadding="4" style="border-collapse:collapse">
+    <tr><td>Envoyés</td><td align="right"><b><%= line.sent %></b></td></tr>
+    <tr><td>Distribués</td><td align="right"><%= line.delivered %><%= " (#{line.delivered_share} %)" if line.delivered_share %></td></tr>
+    <tr><td>Refusés par le réseau</td><td align="right"><%= line.refused %></td></tr>
+    <% if line.refusal_codes.any? %>
+      <tr><td style="padding-left:16px;color:#666">codes réseau</td><td align="right" style="color:#666">
+        <%= line.refusal_codes.sort_by { |code, count| [ -count, code ] }.map { |code, count| format("0x%02X×%d", code, count) }.join(", ") %>
+      </td></tr>
+    <% end %>
+    <tr><td>Échecs d’envoi (modem, fournisseur)</td><td align="right"><%= line.failed %></td></tr>
+    <tr><td>Non confirmés</td><td align="right"><%= line.unconfirmed %></td></tr>
+    <tr><td>Encore en cours</td><td align="right"><%= line.pending %></td></tr>
+    <tr><td>Reçus</td><td align="right"><b><%= line.received %></b></td></tr>
+    <% if line.phone_line.sms_gateway_provider? && (details = line.phone_line.modem_details).present? %>
+      <tr><td>Modem, sur les dernières 24 h</td><td align="right">
+        <%= details["drops_24h"] || "?" %> perte(s), <%= details["minutes_down_24h"] || "?" %> min hors d’atteinte
+      </td></tr>
+    <% end %>
+  </table>
+<% end %>

@@ -1,0 +1,15 @@
+Envois du <%= l(@report.from.to_date, format: :long) %> au <%= l(@report.to.to_date, format: :long) %>
+<% @report.lines.each do |line| %>
+
+<%= line.phone_line.phone.phony_formatted(format: :national) %> (<%= line.phone_line.sms_gateway_provider? ? "SIM" : "Vonage" %>)
+  Envoyés : <%= line.sent %>
+  Distribués : <%= line.delivered %><%= " (#{line.delivered_share} %)" if line.delivered_share %>
+  Refusés par le réseau : <%= line.refused %><%= " (codes #{line.refusal_codes.sort_by { |code, count| [ -count, code ] }.map { |code, count| format('0x%02X×%d', code, count) }.join(', ')})" if line.refusal_codes.any? %>
+  Échecs d’envoi (modem, fournisseur) : <%= line.failed %>
+  Non confirmés : <%= line.unconfirmed %>
+  Encore en cours : <%= line.pending %>
+  Reçus : <%= line.received %>
+<% if line.phone_line.sms_gateway_provider? && (details = line.phone_line.modem_details).present? %>
+  Modem, sur les dernières 24 h : <%= details["drops_24h"] || "?" %> perte(s), <%= details["minutes_down_24h"] || "?" %> min hors d’atteinte
+<% end %>
+<% end %>
