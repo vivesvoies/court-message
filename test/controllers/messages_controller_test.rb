@@ -16,7 +16,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     @provider_success = Minitest::Mock.new
     @provider_success.expect(:submit,
       Provider::Result.new(success: true, message_uuid: @expected_uuid),
-      from: @from, to: @conversation.contact.phone, content: @message.content
+      from: @from, to: @conversation.contact.phone, content: @message.content, reference: String
     )
 
     sign_in(@user)
@@ -171,7 +171,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
 
     @provider_fail.expect(:submit,
       Provider::Result.new(success: false, error: "HTTP Status: 503, Response Body: Service Unavailable."),
-      from: @from, to: @conversation.contact.phone, content: @message.content
+      from: @from, to: @conversation.contact.phone, content: @message.content, reference: String
     )
 
     OutboundMessagesService.stub(:new, OutboundMessagesService.new(@message, @provider_fail)) do
@@ -253,7 +253,7 @@ class MessageRetryTest < ActionDispatch::IntegrationTest
   # one shared transaction cannot race.
   test "a second click on the same retry sends nothing more" do
     provider = Minitest::Mock.new
-    provider.expect(:submit, Provider::Result.new(success: true, message_uuid: SecureRandom.uuid), from: String, to: String, content: String)
+    provider.expect(:submit, Provider::Result.new(success: true, message_uuid: SecureRandom.uuid), from: String, to: String, content: String, reference: String)
     @team.update!(phone_line: create(:phone_line, provider: "vonage"))
 
     FakeProvider.stub(:new, provider) do

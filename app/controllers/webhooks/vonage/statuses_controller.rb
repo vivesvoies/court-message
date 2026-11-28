@@ -10,7 +10,7 @@ module Webhooks
           return
         end
 
-        @message = Message.find_by(outbound_uuid: params[:message_uuid])
+        @message = Message.find_by(outbound_uuid: params[:message_uuid]) || unanswered_submission
 
         # The callback can beat OutboundMessagesService, which saves the uuid
         # only after Vonage answered. Anything but a 2xx makes Vonage try
@@ -30,6 +30,17 @@ module Webhooks
       end
 
       private
+
+      # The app died (or the callback won the race) before the message's
+      # Vonage uuid was saved: the reference we sent as client_ref still
+      # names the attempt. Adopt the uuid, so later callbacks match directly.
+      def unanswered_submission
+        message = Message.find_by_submission_reference(params[:client_ref])
+        return nil unless message && message.outbound_uuid.nil? && params[:message_uuid].present?
+
+        message.update_columns(outbound_uuid: params[:message_uuid])
+        message
+      end
 
       # Why the provider gave up on the message, and the network it was handed
       # to, as Vonage sends them with a final status ("error": {"title": 1340,

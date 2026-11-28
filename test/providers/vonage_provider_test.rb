@@ -11,6 +11,24 @@ class VonageProviderTest < ActiveSupport::TestCase
     end
   end
 
+  test "sends our reference as Vonage's client_ref" do
+    sent = nil
+    messaging = Object.new
+    messaging.define_singleton_method(:send) do |**kwargs|
+      sent = kwargs
+      response = Object.new
+      response.define_singleton_method(:http_response) { Net::HTTPAccepted.new("1.1", "202", "Accepted") }
+      response.define_singleton_method(:message_uuid) { "vonage-uuid" }
+      response
+    end
+    provider = Vonage::Client.stub(:new, Struct.new(:messaging).new(messaging)) { VonageProvider.new }
+
+    result = provider.submit(from: "+33644635900", to: "+33611111111", content: "Bonjour", reference: "ref-1")
+
+    assert(result.success?)
+    assert_equal("ref-1", sent[:client_ref])
+  end
+
   private
 
   def provider_raising(error)
