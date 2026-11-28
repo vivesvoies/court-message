@@ -1,5 +1,7 @@
 require "test_helper"
 class ConversationsControllerTest < ActionDispatch::IntegrationTest
+  include QueryCounting
+
   setup do
     @user = create(:user)
     @team = @user.teams.first
@@ -181,5 +183,13 @@ class ConversationsControllerTest < ActionDispatch::IntegrationTest
       contact = create(:contact, team: @team, phone: "+3360000#{i.to_s.rjust(4, '0')}")
       create(:conversation, contact: contact)
     end
+  end
+
+  test "should load the conversation list in as many queries for 6 conversations as for 2" do
+    create_list(:conversation, 2, team: @team)
+    with_two = queries_for_get(team_conversations_url(@team))
+    create_list(:conversation, 4, team: @team)
+
+    assert_equal with_two, queries_for_get(team_conversations_url(@team))
   end
 end
