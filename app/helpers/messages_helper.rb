@@ -1,12 +1,10 @@
 module MessagesHelper
-  # The status shown under a message, or nil when its fate is unknown: still
-  # queued for a gateway, or handed to a SIM gateway's network without a
-  # delivery report (yet, or ever). Only gateways claim messages, so
-  # claimed_at tells them from Vonage's, whose "submitted" always resolves.
+  # The status shown under a message. A message still waiting for its
+  # provider's confirmation is "on its way" for DELIVERY_CONFIRMATION_WINDOW,
+  # then "not confirmed": it may still arrive, but agents should know.
   def message_status_label(message)
-    return if message.unsent_status?
-    return if message.submitted_status? && message.claimed_at.present?
+    return t("messages.status.#{message.status}") unless message.delivery_pending?
 
-    t("messages.status.#{message.status}")
+    message.delivery_unconfirmed? ? t("messages.status.unconfirmed") : t("messages.status.submitted")
   end
 end

@@ -67,6 +67,28 @@ class Message < ApplicationRecord
     UNDELIVERED_STATUSES.include?(status)
   end
 
+  # How long a sent message may wait for the provider's confirmation before
+  # agents are told it was not confirmed. Reports normally come within a
+  # minute; past this, something went wrong (lost report, gateway down).
+  DELIVERY_CONFIRMATION_WINDOW = 15.minutes
+
+  # Sent, but no final word from the provider yet.
+  def delivery_pending?
+    direction == :outbound && (unsent_status? || submitted_status?)
+  end
+
+  # When a pending message stops being "on its way": counted from its
+  # current attempt (a retry starts the clock again), or from its creation
+  # for messages sent before attempts were recorded.
+  def delivery_unconfirmed_at
+    attempt_at = provider_info&.dig("submission", "at")
+    (attempt_at ? Time.zone.parse(attempt_at) : created_at) + DELIVERY_CONFIRMATION_WINDOW
+  end
+
+  def delivery_unconfirmed?(now = Time.current)
+    delivery_pending? && delivery_unconfirmed_at <= now
+  end
+
   # Sent messages handed to a provider whose answer was never saved (the app
   # died mid-send): they may have gone out. `before` leaves time for the
   # answer of a send in progress.

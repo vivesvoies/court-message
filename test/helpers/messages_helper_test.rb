@@ -7,15 +7,42 @@ class MessagesHelperTest < ActionView::TestCase
     assert_equal "Reçu", message_status_label(build(:inbound_message))
   end
 
-  # Vonage reports delivery, so its "submitted" is a step on the way.
-  test "shows a Vonage message as being sent" do
-    assert_equal "Envoi en cours...", message_status_label(build(:outbound_message, status: :submitted))
+  test "shows a message waiting for confirmation as on its way, whatever its provider" do
+    [ { status: :unsent }, { status: :submitted }, { status: :submitted, claimed_at: Time.current } ].each do |attributes|
+      assert_equal "Envoi en cours…", message_status_label(build(:outbound_message, created_at: Time.current, **attributes)), attributes
+    end
   end
 
-  # A SIM gateway message stays "submitted" when no delivery report comes
-  # back (all of them before reports were requested): its fate is unknown.
-  test "shows nothing for a gateway message whose delivery is unknown" do
-    assert_nil message_status_label(build(:outbound_message, status: :submitted, claimed_at: Time.current))
+  test "says a message was not confirmed once the window has passed" do
+    old = (Message::DELIVERY_CONFIRMATION_WINDOW + 1.minute).ago
+    [ { status: :unsent }, { status: :submitted }, { status: :submitted, claimed_at: old } ].each do |attributes|
+      assert_equal "Envoi non confirmé", message_status_label(build(:outbound_message, created_at: old, **attributes)), attributes
+    end
+  end
+
+  test "counts the window from the current attempt, so a retry starts it again" do
+    message = build(:outbound_message, status: :submitted, created_at: 2.hours.ago,
+                    provider_info: { "submission" => { "at" => 1.minute.ago.utc.iso8601 } })
+
+    assert_equal "Envoi en cours…", message_status_label(message)
+  end
+
+  test "lets an open page switch a message to not confirmed when the window closes" do
+    message = create(:outbound_message, status: :submitted)
+    html = render(partial: "messages/message", locals: { message: })
+
+    assert_includes html, 'data-controller="delivery-confirmation"'
+    assert_includes html, message.delivery_unconfirmed_at.iso8601
+    assert_includes html, "Envoi non confirmé"
+  end
+
+  test "does not schedule a switch for a message already settled or already unconfirmed" do
+    settled = create(:outbound_message, status: :delivered)
+    unconfirmed = create(:outbound_message, status: :submitted, created_at: 1.hour.ago)
+
+    [ settled, unconfirmed ].each do |message|
+      assert_not_includes render(partial: "messages/message", locals: { message: }), "delivery-confirmation"
+    end
   end
 
   test "offers a retry under a message that was not delivered" do
@@ -26,14 +53,10 @@ class MessagesHelperTest < ActionView::TestCase
     assert_includes html, "↺ Réessayer"
   end
 
-  test "offers no retry under a message on its way or delivered" do
-    %i[submitted delivered].each do |status|
-      html = render(partial: "messages/message", locals: { message: create(:outbound_message, status:) })
-      assert_not_includes html, "Réessayer"
+  test "offers no retry under a message on its way, unconfirmed or delivered" do
+    [ create(:outbound_message, status: :submitted), create(:outbound_message, status: :submitted, created_at: 1.hour.ago),
+      create(:outbound_message, status: :delivered) ].each do |message|
+      assert_not_includes render(partial: "messages/message", locals: { message: }), "Réessayer"
     end
-  end
-
-  test "shows nothing for a message still waiting in the queue" do
-    assert_nil message_status_label(build(:outbound_message, status: :unsent))
   end
 end

@@ -28,6 +28,18 @@ class MessagesTest < ApplicationSystemTestCase
     assert_selector ".Message__content", text: "New content!"
   end
 
+  test "a message waiting too long for confirmation says so without a reload" do
+    # Its window closes a few seconds after the page loads.
+    started = Message::DELIVERY_CONFIRMATION_WINDOW.ago + 3.seconds
+    waiting = create(:outbound_message, conversation: @conversation, sender: @user, status: :submitted,
+                     provider_info: { "submission" => { "at" => started.utc.iso8601 } })
+
+    visit team_conversation_url(@team, @conversation)
+    assert_selector "##{dom_id(waiting)} .Message__status", text: "Envoi en cours…"
+
+    assert_selector "##{dom_id(waiting)} .Message__status", text: "Envoi non confirmé", wait: 10
+  end
+
   test "anchoring the message list" do
     visit team_conversation_url(@team, @conversation)
     assert_selector "#messages .Message__content", minimum: 1
