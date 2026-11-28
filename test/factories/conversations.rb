@@ -21,6 +21,11 @@
 #
 FactoryBot.define do
   factory :conversation do
-    contact
+    # create(:conversation, team:) puts the conversation's contact in that team.
+    transient do
+      team { nil }
+    end
+
+    contact { team ? association(:contact, team:) : association(:contact) }
   end
 end

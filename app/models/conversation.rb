@@ -21,7 +21,9 @@
 #
 class Conversation < ApplicationRecord
   belongs_to :contact
-  has_one :team, through: :contact
+  # Through the contact, so that lists preloading contact: :team (for_team,
+  # for_user) get it without a query per conversation.
+  delegate :team, to: :contact
   has_many :messages, -> { order(created_at: :asc) }, dependent: :destroy
   has_and_belongs_to_many :agents, class_name: "User"
 
