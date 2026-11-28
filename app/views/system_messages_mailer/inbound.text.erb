@@ -2,7 +2,7 @@
 
 De : <%= @sender %>
 Reçu sur : <%= @line_phone || "ligne inconnue" %>
-<% if @received_at.present? %>Le : <%= @received_at %>
+<% if @received_at.present? %>Le : <%= l(@received_at, format: "%d/%m/%Y à %H:%M") %>
 <% end %>
 <%= @text %>
 
