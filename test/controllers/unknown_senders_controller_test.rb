@@ -76,6 +76,19 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     assert @unknown.reload.blocked?
   end
 
+  test "creating a contact for a number waiting as an unknown sender names it" do
+    conversation = @unknown.conversation
+
+    assert_no_difference([ "Contact.count", "Conversation.count" ]) do
+      post team_contacts_url(@team), params: { contact: { name: "M. Durand", phone: "06 39 98 00 02" }, create_conversation: true }
+    end
+
+    assert_redirected_to team_contact_url(@team, @unknown)
+    assert_equal "M. Durand", @unknown.reload.name
+    assert_not @unknown.unidentified?
+    assert_equal conversation, @unknown.conversation, "its conversation and messages stay"
+  end
+
   test "focuses the name of an unknown sender's contact" do
     get edit_team_contact_url(@team, @unknown)
 
