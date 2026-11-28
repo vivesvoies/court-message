@@ -59,4 +59,38 @@ class AbilityTest < ActiveSupport::TestCase
 
     assert Ability.new(@user).can?(:create, message_in(@conversation))
   end
+
+  test "super admins send in any active team, site admins only in their own" do
+    other_conversation = create(:contact, :with_conversation, team: create(:team)).conversation
+
+    assert Ability.new(create(:user, role: :super_admin)).can?(:create, message_in(other_conversation))
+    assert Ability.new(create(:user, role: :site_admin)).cannot?(:create, message_in(other_conversation))
+  end
+
+  test "nobody deletes their own account" do
+    User::ROLES.each do |role|
+      user = create(:user, role:)
+
+      assert Ability.new(user).cannot?(:destroy, user), role
+    end
+  end
+
+  test "team admins delete the accounts of their active teams' members only" do
+    admin = create(:user, role: :team_admin, teams: [ @team ])
+    teammate = create(:user, teams: [ @team ])
+    outsider = create(:user)
+    ability = Ability.new(admin)
+
+    assert ability.can?(:destroy, teammate)
+    assert ability.cannot?(:destroy, outsider)
+
+    @team.archive!
+    assert Ability.new(admin).cannot?(:destroy, teammate), "not through an archived team"
+  end
+
+  test "site admins delete any account but their own" do
+    admin = create(:user, role: :site_admin)
+
+    assert Ability.new(admin).can?(:destroy, create(:user))
+  end
 end
