@@ -10,7 +10,17 @@
     <h2 class="ConversationDetail__title">
       <span class="ConversationDetail__title-prefix"><%= t(:to) %></span>
       <%= conversation.title %>
+      <%= render "conversations/unknown_sender_badge" if conversation.contact.unidentified? %>
     </h2>
+    <% if conversation.contact.unidentified? %>
+      <%# Naming comes first: until then, the team does not know who this is. %>
+      <div class="ConversationDetail__unknown-actions">
+        <%= link_to t(".name_contact"), edit_team_contact_path(@team, conversation.contact),
+              class: "cm-btn cm-btn--sm cm-btn--primary", data: { turbo_frame: "_top" } %>
+        <%= button_to t(".block_number"), block_team_contact_path(@team, conversation.contact), method: :post,
+              class: "cm-btn cm-btn--sm cm-btn--secondary", form: { data: { turbo_confirm: t(".block_confirm"), turbo_frame: "_top" } } %>
+      </div>
+    <% end %>
   </header>
 
   <div class="ConversationDetail__scroller">

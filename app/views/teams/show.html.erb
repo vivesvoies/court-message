@@ -22,6 +22,7 @@
           <%= render @team.memberships.includes(user: { memberships: :team }) %>
         <% end %>
       </div>
+      <%= render "teams/blocked_numbers", team: @team if can?(:update, @team) %>
     </div>
   </div>
 <% end %>

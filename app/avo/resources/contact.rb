@@ -6,6 +6,10 @@ class Avo::Resources::Contact < Avo::BaseResource
     field :name, as: :text
     field :email, as: :text
     field :phone, as: :text
+    field :origin, as: :select, name: "Origine", readonly: true,
+      options: { "Ajouté par un agent" => "agent", "Créé par un SMS entrant" => "inbound" }
+    field :blocked_at, as: :date_time, name: "Bloqué le", readonly: true
+    field :blocked_by, as: :belongs_to, name: "Bloqué par", readonly: true, hide_on: [ :index ]
     field "team", as: :text, link_to_record: true do
       record.team.name
     rescue
@@ -25,5 +29,10 @@ class Avo::Resources::Contact < Avo::BaseResource
       field :notes, as: :text
       field :notes_last_editor, as: :text
     end
+  end
+
+  def actions
+    action Avo::Actions::BlockContact
+    action Avo::Actions::UnblockContact
   end
 end

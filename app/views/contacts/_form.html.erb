@@ -8,7 +8,7 @@
   <fieldset class="cm-fieldset ContactForm">
     <div class="cm-fieldset__element cm-input-group">
       <%= form.label :name, t(:name), class: "Contact__label-name cm-label" %>
-      <%= form.text_field :name, class: "cm-input" %>
+      <%= form.text_field :name, class: "cm-input", autofocus: contact.unidentified? %>
     </div>
     
     <div class="cm-fieldset__element cm-input-group">

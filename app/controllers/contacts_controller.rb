@@ -2,13 +2,15 @@ class ContactsController < ApplicationController
   layout :set_layout
 
   before_action :set_team
-  before_action :set_contact, only: %i[ show edit update destroy ]
+  before_action :set_contact, only: %i[ show edit update destroy block unblock ]
   authorize_resource :team
   authorize_resource
 
   # GET team/:team_slug/contacts
   def index
-    @contacts = @team.contacts.order(name: :asc)
+    # Unknown senders wait in their own conversation list, blocked numbers on
+    # the team page: the directory lists the team's contacts.
+    @contacts = @team.contacts.in_directory.order(name: :asc)
     @last = @contacts.where(created_by_id: current_user.id).order(created_at: :desc).first
   end
 
@@ -61,6 +63,18 @@ class ContactsController < ApplicationController
     else
       render "errors/error", status: 422
     end
+  end
+
+  # POST team/:team_slug/contacts/:id/block
+  def block
+    @contact.block!(by: Current.user)
+    redirect_to team_conversations_path(@team, show: "unknown"), notice: I18n.t("contacts.block.success")
+  end
+
+  # DELETE team/:team_slug/contacts/:id/block
+  def unblock
+    @contact.unblock!
+    redirect_to team_path(@team), notice: I18n.t("contacts.unblock.success")
   end
 
   # DELETE team/:team_slug/contacts/:id

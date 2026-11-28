@@ -1,0 +1,21 @@
+<%# locals: (team:) %>
+<% blocked = team.contacts.blocked.includes(:blocked_by).order(blocked_at: :desc) %>
+<section class="TeamShow__blocked" aria-labelledby="blocked-numbers">
+  <h3 id="blocked-numbers"><%= t("teams.blocked_numbers.title") %></h3>
+  <% if blocked.empty? %>
+    <p class="TeamShow__blocked-empty"><%= t("teams.blocked_numbers.none") %></p>
+  <% else %>
+    <ul class="TeamShow__blocked-list">
+      <% blocked.each do |contact| %>
+        <li id="<%= dom_id(contact, :blocked) %>">
+          <span>
+            <b><%= contact.formatted_phone %></b><%= " · #{contact.name}" if contact.name.present? %>
+            <small><%= t("teams.blocked_numbers.since", date: l(contact.blocked_at.to_date, format: :long), by: contact.blocked_by&.name || "?") %></small>
+          </span>
+          <%= button_to t("teams.blocked_numbers.unblock"), unblock_team_contact_path(team, contact), method: :delete,
+                class: "cm-btn cm-btn--sm cm-btn--secondary" %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>
