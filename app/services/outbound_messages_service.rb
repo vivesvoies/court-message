@@ -15,20 +15,42 @@ class OutboundMessagesService
     @provider = provider || Provider.for(@message.phone_line)
   end
 
+  # The attempt is saved before the provider is called: if the app dies
+  # between the two, the message is not lost but shows up as a submission
+  # without an answer (SmsGatewayHealthService), and a Vonage callback still
+  # finds it by its reference (Message.find_by_submission_reference). It may
+  # have gone out, so nothing resends it automatically.
   def submit!
-    # TODO: Optimization / preloading?
+    @message.provider_info = (@message.provider_info || {}).merge(
+      "submission" => { "reference" => SecureRandom.uuid, "at" => Time.current.utc.iso8601 }
+    )
+    # A previous line's uuid (a gateway's, before a fallback) is not this
+    # attempt's: until the provider answers, the message has none.
+    @message.outbound_uuid = nil
+    # An invalid message never reaches a provider.
+    return false unless @message.save
+
     to = @message.conversation.contact.phone
-    result = @provider.submit(from: from_number, to:, content: @message.content)
+    result = @provider.submit(
+      from: from_number, to:, content: @message.content,
+      reference: @message.provider_info.dig("submission", "reference")
+    )
 
     # Queued messages stay "unsent" until the gateway picks them up and
     # reports back; direct API sends move straight to "submitted".
-    @message.status = if result.success?
-      result.queued? ? :unsent : :submitted
+    outcome = if result.success?
+      result.queued? ? "unsent" : "submitted"
     else
-      :failed
+      "failed"
     end
-    @message.outbound_uuid = result.message_uuid
-    @message.save
+    # Locked and reloaded: a Vonage callback can beat this save and record
+    # what the network said (adopting the uuid by reference), which this
+    # older copy must not overwrite.
+    @message.with_lock("FOR NO KEY UPDATE") do
+      @message.outbound_uuid = result.message_uuid if result.message_uuid
+      @message.status = outcome unless Message::FINAL_STATUSES.include?(@message.status)
+      @message.save
+    end
 
     if result.success?
       true

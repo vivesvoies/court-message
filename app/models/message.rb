@@ -67,6 +67,22 @@ class Message < ApplicationRecord
     UNDELIVERED_STATUSES.include?(status)
   end
 
+  # Sent messages handed to a provider whose answer was never saved (the app
+  # died mid-send): they may have gone out. `before` leaves time for the
+  # answer of a send in progress.
+  scope :unanswered_submissions, ->(before:) {
+    unsent_status.where(outbound_uuid: nil)
+      .where("provider_info->'submission'->>'at' < ?", before.utc.iso8601)
+  }
+
+  # The message whose current attempt went out with this reference (our
+  # client_ref, see OutboundMessagesService#submit!).
+  def self.find_by_submission_reference(reference)
+    return nil if reference.blank?
+
+    find_by("provider_info->'submission'->>'reference' = ?", reference.to_s)
+  end
+
   # Applies a status reported by the message's provider, and what it said
   # about it (`report`: the network's code, the provider's error), kept in
   # provider_info["delivery_report"] for support. The row is locked, so two
@@ -97,7 +113,10 @@ class Message < ApplicationRecord
     info = provider_info || {}
     attempt = { "status" => status, "outbound_uuid" => outbound_uuid, "phone" => phone_line&.phone, "at" => updated_at.iso8601 }
     attempt["delivery_report"] = info["delivery_report"] if info.key?("delivery_report")
-    self.provider_info = info.except("delivery_report", "fallback").merge("attempts" => Array(info["attempts"]) + [ attempt ])
+    attempt["reference"] = info.dig("submission", "reference") if info.key?("submission")
+    # The old reference leaves with the old attempt: a late callback for it
+    # must not be taken for the new one's.
+    self.provider_info = info.except("delivery_report", "fallback", "submission").merge("attempts" => Array(info["attempts"]) + [ attempt ])
     self.phone_line = nil
     self.claimed_at = nil
     self.outbound_uuid = nil

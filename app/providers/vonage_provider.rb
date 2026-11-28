@@ -12,8 +12,10 @@ class VonageProvider < Provider
     )
   end
 
-  def submit(from:, to:, content:)
-    message = Vonage::Messaging::Message.sms(message: content)
+  # `reference` goes out as Vonage's client_ref, which comes back in every
+  # status callback for this message.
+  def submit(from:, to:, content:, reference: nil)
+    message = Vonage::Messaging::Message.sms(message: content, opts: { client_ref: reference }.compact)
     response = @client.messaging.send(from:, to:, **message)
 
     if response.http_response.is_a?(Net::HTTPSuccess)

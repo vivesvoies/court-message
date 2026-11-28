@@ -21,7 +21,7 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   def test_submits_message_to_service
     @provider.expect(:submit,
       Provider::Result.new(success: true, message_uuid: SecureRandom.uuid),
-      from: @from, to: @contact.phone, content: "Lorem Ipsum"
+      from: @from, to: @contact.phone, content: "Lorem Ipsum", reference: String
     )
 
     assert(@outbound_message.submit!)
@@ -35,7 +35,7 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   def test_submits_message_to_service_unavailable
     @provider.expect(:submit,
       Provider::Result.new(success: false, error: "HTTP Status: 503, Response Body: Service Unavailable."),
-      from: @from, to: @contact.phone, content: "Lorem Ipsum"
+      from: @from, to: @contact.phone, content: "Lorem Ipsum", reference: String
     )
 
     assert_not(@outbound_message.submit!)
@@ -48,7 +48,7 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   def test_submits_message_to_service_failure_without_error_details
     @provider.expect(:submit,
       Provider::Result.new(success: false),
-      from: @from, to: @contact.phone, content: "Lorem Ipsum"
+      from: @from, to: @contact.phone, content: "Lorem Ipsum", reference: String
     )
 
     assert_not(@outbound_message.submit!)
@@ -61,7 +61,7 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   def test_queued_result_keeps_message_unsent
     @provider.expect(:submit,
       Provider::Result.new(success: true, queued: true, message_uuid: SecureRandom.uuid),
-      from: @from, to: @contact.phone, content: "Lorem Ipsum"
+      from: @from, to: @contact.phone, content: "Lorem Ipsum", reference: String
     )
 
     assert(@outbound_message.submit!)
@@ -127,5 +127,77 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
     assert(message.unsent_status?)
     assert(message.outbound_uuid.present?)
     assert(message.persisted?)
+  end
+
+  # A provider whose #submit runs a block, to look at the message as the
+  # database holds it while the SMS is being handed over.
+  class ProbeProvider < Provider
+    def initialize(result: nil, &during)
+      @result = result || Provider::Result.new(success: true, message_uuid: SecureRandom.uuid)
+      @during = during
+    end
+
+    attr_reader :reference
+
+    def submit(from:, to:, content:, reference: nil)
+      @reference = reference
+      @during&.call
+      @result
+    end
+  end
+
+  def test_saves_the_attempt_before_calling_the_provider
+    seen = nil
+    provider = ProbeProvider.new { seen = Message.find(@message.id) }
+
+    OutboundMessagesService.new(@message, provider).submit!
+
+    assert(seen, "the message is in the database before the provider is called")
+    assert_nil(seen.outbound_uuid)
+    assert_equal(provider.reference, seen.provider_info.dig("submission", "reference"), "the reference sent is the one saved")
+    assert(seen.provider_info.dig("submission", "at"))
+  end
+
+  def test_never_hands_an_invalid_message_to_a_provider
+    @message.content = ""
+    provider = ProbeProvider.new { flunk("an invalid message reached the provider") }
+
+    assert_not(OutboundMessagesService.new(@message, provider).submit!)
+  end
+
+  def test_a_send_cut_short_leaves_an_unanswered_submission
+    provider = ProbeProvider.new { raise "the app died here" }
+
+    assert_raises(RuntimeError) { OutboundMessagesService.new(@message, provider).submit! }
+
+    message = Message.find(@message.id)
+    assert(message.unsent_status?)
+    assert_includes(Message.unanswered_submissions(before: 1.minute.from_now), message)
+    assert_not_includes(Message.unanswered_submissions(before: 1.minute.ago), message, "a send in progress is given time")
+  end
+
+  def test_keeps_what_a_callback_recorded_while_the_provider_was_answering
+    uuid = SecureRandom.uuid
+    provider = ProbeProvider.new(result: Provider::Result.new(success: true, message_uuid: uuid)) do
+      # Vonage's delivery callback beats the provider's answer: it adopts the
+      # uuid by reference and records the delivery.
+      Message.find(@message.id).tap { |m| m.update_columns(outbound_uuid: uuid) }.record_provider_status!("delivered")
+    end
+
+    assert(OutboundMessagesService.new(@message, provider).submit!)
+
+    assert_equal("delivered", @message.reload.status, "the answer's 'submitted' must not overwrite it")
+    assert_equal(uuid, @message.outbound_uuid)
+  end
+
+  def test_a_new_attempt_drops_the_previous_lines_uuid_until_its_provider_answers
+    line = create(:gateway_phone_line)
+    @message.phone_line = line
+    @message.outbound_uuid = SecureRandom.uuid # the gateway's, before a fallback
+    seen = nil
+
+    OutboundMessagesService.new(@message, ProbeProvider.new { seen = Message.find(@message.id) }).submit!
+
+    assert_nil(seen.outbound_uuid)
   end
 end

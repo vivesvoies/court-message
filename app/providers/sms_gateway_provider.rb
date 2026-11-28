@@ -7,7 +7,7 @@
 # the gateway claims it on its next poll and reports the real outcome
 # through PATCH /gateway/v1/messages/:uuid.
 class SmsGatewayProvider < Provider
-  def submit(from:, to:, content:)
+  def submit(from:, to:, content:, reference: nil)
     Provider::Result.new(success: true, queued: true, message_uuid: SecureRandom.uuid)
   end
 end

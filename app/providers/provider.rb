@@ -14,7 +14,9 @@ class Provider
   # Hands one SMS to the provider and returns a Provider::Result. Provider
   # and network trouble is a failed result, never an exception, so every
   # caller (an agent's send, the fallback run) can record what happened.
-  def submit(from:, to:, content:)
+  # `reference` is ours, unique per attempt: a provider that echoes it in
+  # its callbacks lets us find the message even when its answer was lost.
+  def submit(from:, to:, content:, reference: nil)
     raise NotImplementedError, "#{self.class} must implement #submit"
   end
 end

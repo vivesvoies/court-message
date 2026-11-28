@@ -79,6 +79,42 @@ class Webhooks::Vonage::StatusesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @message.reload.provider_info
   end
 
+  test "should find a message whose Vonage uuid was never saved by the reference sent with it" do
+    reference = SecureRandom.uuid
+    @message.update_columns(outbound_uuid: nil, status: "unsent", provider_info: { "submission" => { "reference" => reference } })
+    vonage_uuid = SecureRandom.uuid
+
+    post vonage_statuses_path, params: { message_uuid: vonage_uuid, client_ref: reference, status: "delivered" }
+
+    assert_response :ok
+    @message.reload
+    assert_equal "delivered", @message.status
+    assert_equal vonage_uuid, @message.outbound_uuid, "adopted, so the next callbacks match directly"
+  end
+
+  test "should not move a message's uuid on the strength of its reference" do
+    reference = SecureRandom.uuid
+    @message.update_columns(provider_info: { "submission" => { "reference" => reference } })
+
+    post vonage_statuses_path, params: { message_uuid: SecureRandom.uuid, client_ref: reference, status: "delivered" }
+
+    assert_response :too_early
+    assert_equal "submitted", @message.reload.status
+  end
+
+  test "should not take a late callback of a retried attempt for the new one" do
+    old_reference = SecureRandom.uuid
+    @message.update_columns(status: "undeliverable", provider_info: { "submission" => { "reference" => old_reference } })
+    @message.reload.prepare_retry
+    @message.update!(status: :unsent)
+
+    post vonage_statuses_path, params: { message_uuid: SecureRandom.uuid, client_ref: old_reference, status: "delivered" }
+
+    assert_response :too_early
+    assert_equal "unsent", @message.reload.status
+    assert_equal old_reference, @message.provider_info["attempts"].last["reference"], "kept with the attempt it belongs to"
+  end
+
   test "should refuse unknown statuses" do
     post vonage_statuses_path, params: { message_uuid: @message.outbound_uuid, status: "bogus" }
 
