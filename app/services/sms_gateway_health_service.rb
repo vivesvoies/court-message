@@ -139,8 +139,14 @@ class SmsGatewayHealthService
   # mid-send). They may have gone out: never resent automatically.
   def unanswered_submissions
     per_line_issues(Message.unanswered_submissions(before: SUBMISSION_ANSWER_TIMEOUT.ago)) do |line, messages|
+      consequence = if line.sms_gateway_provider?
+        # The gateway only receives messages that have a uuid.
+        "they never reached the gateway, so resending them is safe"
+      else
+        "they may have gone out, check before resending"
+      end
       Issue.new(:error, "line #{line.phone}",
-        "#{messages.size} message(s) handed to the provider without its answer being saved: they may have gone out, check before resending")
+        "#{messages.size} message(s) handed to the provider without its answer being saved: #{consequence}")
     end
   end
 

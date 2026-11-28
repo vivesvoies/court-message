@@ -171,6 +171,19 @@ class SmsGatewayHealthServiceTest < ActiveSupport::TestCase
     assert_empty(SmsGatewayHealthService.new.issues, "a send in progress is not an alert")
   end
 
+  def test_says_which_unanswered_submissions_are_safe_to_resend
+    create(:outbound_message, conversation: @conversation, phone_line: @line, status: :unsent, outbound_uuid: nil,
+           provider_info: { "submission" => { "at" => 20.minutes.ago.utc.iso8601 } })
+    vonage = create(:phone_line)
+    create(:outbound_message, conversation: @conversation, phone_line: vonage, status: :unsent, outbound_uuid: nil,
+           provider_info: { "submission" => { "at" => 20.minutes.ago.utc.iso8601 } })
+
+    messages = SmsGatewayHealthService.new.issues.select { |i| i.message.include?("without its answer") }.to_h { |i| [ i.subject, i.message ] }
+
+    assert_includes(messages["line #{@line.phone}"], "never reached the gateway")
+    assert_includes(messages["line #{vonage.phone}"], "may have gone out")
+  end
+
   def test_reports_orphaned_gateway_lines
     @line.update_columns(sms_gateway_id: nil)
 
