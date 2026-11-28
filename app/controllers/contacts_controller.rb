@@ -39,13 +39,16 @@ class ContactsController < ApplicationController
 
   # POST team/:team_slug/contacts
   def create
-    @contact = Contact.new(contact_params)
+    # Someone who already wrote in waits as an unknown sender: creating their
+    # contact names that one, which keeps their conversation.
+    @contact = unknown_sender_with_phone(contact_params[:phone]) || Contact.new
+    @contact.assign_attributes(contact_params)
     @contact.team = @team
     @contact.created_by = Current.user
     authorize! :create, @contact
     # INFO: Parts of the app will break if the conversation is not created.
     # See _viewer_detail_tab_bar.html.erb for instance.
-    if params[:create_conversation]
+    if params[:create_conversation] && @contact.conversation.nil?
       @contact.build_conversation
     end
 
@@ -84,6 +87,11 @@ class ContactsController < ApplicationController
   end
 
   private
+
+  def unknown_sender_with_phone(phone)
+    normalized = PhonyRails.normalize_number(phone.to_s)
+    @team.contacts.unidentified.find_by(phone: normalized) if normalized.present?
+  end
 
   def set_layout
     current_frame == "modal" ? "modal" : "viewer"
