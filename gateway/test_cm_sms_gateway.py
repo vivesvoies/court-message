@@ -789,6 +789,107 @@ class OutageHeartbeatTest(DaemonTestCase):
         self.assertIn("minutes_down_24h", args[1])
 
 
+class LoopbackClientTest(unittest.TestCase):
+    def client(self, response):
+        client = gateway.AppClient("https://cm.test", "token", "+33600000000")
+        client.session = mock.Mock()
+        client.session.post.return_value = response
+        return client
+
+    def test_reads_the_loopback_code_the_app_asks_for(self):
+        response = mock.Mock(status_code=200, headers={"Content-Type": "application/json; charset=utf-8"})
+        response.json.return_value = {"loopback": "abc123"}
+
+        self.assertEqual(self.client(response).report_heartbeat(True, {}), "abc123")
+
+    def test_an_empty_answer_asks_for_nothing(self):
+        response = mock.Mock(status_code=200, headers={"Content-Type": "text/html"})
+
+        self.assertIsNone(self.client(response).report_heartbeat(True, {}))
+
+    def test_a_refused_loopback_code_can_leave_the_sim(self):
+        client = self.client(mock.Mock(status_code=422))
+
+        self.assertTrue(client.report_loopback("old"))
+        self.assertEqual(client.session.post.call_args.kwargs["json"], {"phone": "+33600000000", "code": "old"})
+
+
+class LoopbackTest(DaemonTestCase):
+    LINE = "+33600000000"
+
+    def build(self, inbox=None):
+        # Single-part SMS: their raw text is what gammu would decode.
+        decode = mock.patch.object(gateway.gammu, "DecodeSMS", return_value=None, create=True)
+        decode.start()
+        self.addCleanup(decode.stop)
+        self.modem = FakeModem(inbox=inbox)
+        daemon = self.build_daemon(lambda *_: self.modem)
+        daemon.client.line_phone = self.LINE
+        daemon.client.claim_messages.return_value = []
+        return daemon
+
+    def test_sends_the_loopback_sms_the_app_asks_for_to_its_own_line(self):
+        daemon = self.build()
+        daemon.client.report_heartbeat.return_value = "abc123"
+
+        daemon._report_heartbeat()
+        daemon.send_outbound()
+
+        self.assertEqual(self.modem.sent, [(self.LINE, "CM loopback abc123")])
+        daemon.send_outbound()
+        self.assertEqual(len(self.modem.sent), 1, "sent once")
+
+    def test_ignores_a_heartbeat_answer_that_is_not_a_code(self):
+        daemon = self.build()
+        daemon.client.report_heartbeat.return_value = mock.Mock()
+
+        daemon._report_heartbeat()
+        daemon.send_outbound()
+
+        self.assertEqual(self.modem.sent, [])
+
+    def test_keeps_the_loopback_for_later_when_the_modem_is_gone(self):
+        daemon = self.build()
+        daemon.loopback_code = "abc123"
+        daemon.modem = None
+
+        daemon.send_loopback()  # must not raise
+
+        self.assertEqual(daemon.loopback_code, "abc123")
+
+    def test_reports_the_loopback_sms_when_it_comes_back_and_never_shows_it(self):
+        part = sms_part("CM loopback abc123")
+        part["Number"] = "0600000000"
+        daemon = self.build(inbox=[[part]])
+
+        daemon.deliver_inbound()
+
+        daemon.client.report_loopback.assert_called_once_with("abc123")
+        daemon.client.push_inbound.assert_not_called()
+        self.assertEqual(self.modem.inbox, [], "it leaves the SIM")
+
+    def test_keeps_the_loopback_sms_on_the_sim_until_the_app_hears_of_it(self):
+        part = sms_part("CM loopback abc123")
+        part["Number"] = self.LINE
+        daemon = self.build(inbox=[[part]])
+        daemon.client.report_loopback.side_effect = requests.ConnectionError("app down")
+
+        daemon.deliver_inbound()
+
+        self.assertEqual(len(self.modem.inbox), 1)
+        daemon.client.push_inbound.assert_not_called()
+
+    def test_forwards_the_same_words_from_anyone_else_as_a_message(self):
+        part = sms_part("CM loopback abc123")  # from +33611111111
+        daemon = self.build(inbox=[[part]])
+        daemon.client.push_inbound.return_value = True
+
+        daemon.deliver_inbound()
+
+        daemon.client.report_loopback.assert_not_called()
+        daemon.client.push_inbound.assert_called_once()
+
+
 class SdNotifyTest(unittest.TestCase):
     def test_sends_the_message_to_the_notify_socket(self):
         with tempfile.TemporaryDirectory() as tmp:
