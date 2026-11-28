@@ -44,8 +44,11 @@ class InboundRouting
     PhoneLine.find_by(phone: PhonyRails.normalize_number(number.to_s)) if number.present?
   end
 
+  # A number blocked by one team still reaches another team that knows it:
+  # it is blocked only when every team that knows it blocked it.
   def known_contact
-    Contact.where(phone: sender).includes(:team).reject { |contact| contact.team.archived? }
+    contacts = Contact.where(phone: sender).includes(:team).reject { |contact| contact.team.archived? }
+    (contacts.reject(&:blocked?).presence || contacts)
       .min_by { |contact| [ sends_through_line?(contact.team) ? 0 : 1, reception_team?(contact.team) ? 0 : 1, contact.created_at ] }
   end
 
