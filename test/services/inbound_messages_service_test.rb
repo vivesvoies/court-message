@@ -76,6 +76,30 @@ class InboundMessagesServiceTest < ActionMailer::TestCase
     end
   end
 
+  test "refuses to acknowledge an SMS it has nobody to forward to" do
+    @admin.update!(role: :user)
+
+    assert_raises(SystemMessagesMailer::NoRecipient) { receive(from: "2050") }
+  end
+
+  test "dates the forwarded SMS in Paris time" do
+    service = InboundMessagesService.new({ from: "2050", text: "Bonjour", received_at: "2026-11-28T09:15:00Z" }, phone_line: @line)
+
+    service.call
+
+    assert_includes ActionMailer::Base.deliveries.last.body.to_s, "28/11/2026 à 10:15"
+  end
+
+  test "an SMS from a number one team blocked reaches another team that knows it" do
+    blocked = create(:contact, :with_conversation, team: @team, phone: "+33639980003")
+    blocked.block!(by: @admin)
+    other = create(:contact, :with_conversation, phone: "+33639980003")
+
+    _, service = receive(from: "+33639980003")
+
+    assert_equal other, service.message.sender
+  end
+
   test "refuses an SMS without text" do
     assert_equal :invalid, receive(from: "+33639980002", text: " ").first
   end
