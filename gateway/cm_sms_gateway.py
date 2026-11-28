@@ -435,6 +435,37 @@ class Modem:
         return sender, text, received_at.isoformat() if received_at else None
 
 
+class ModemOutages:
+    """When the modem was out of reach over the last day, to report how often
+    and how long: a USB port or cable that is giving up shows here before it
+    costs a morning of sending. Kept in memory only, so a restart forgets."""
+
+    WINDOW = timedelta(hours=24)
+
+    def __init__(self):
+        # [start, end], end None while the modem is still out of reach.
+        self.periods = []
+
+    def observe(self, available, now=None):
+        now = now or datetime.now(timezone.utc)
+        ongoing = bool(self.periods) and self.periods[-1][1] is None
+        if not available and not ongoing:
+            self.periods.append([now, None])
+        elif available and ongoing:
+            self.periods[-1][1] = now
+        cutoff = now - self.WINDOW
+        self.periods = [period for period in self.periods if period[1] is None or period[1] > cutoff]
+
+    def summary(self, now=None):
+        """{"drops_24h": outages begun in the last 24 h, "minutes_down_24h":
+        minutes without a modem in that window, ongoing outage included}."""
+        now = now or datetime.now(timezone.utc)
+        cutoff = now - self.WINDOW
+        drops = sum(1 for start, _end in self.periods if start > cutoff)
+        seconds = sum(((end or now) - max(start, cutoff)).total_seconds() for start, end in self.periods)
+        return {"drops_24h": drops, "minutes_down_24h": round(seconds / 60)}
+
+
 class Journal:
     """Durable record of SMS that were already handed to the modem (or
     failed there) but whose status has not yet been acknowledged by the
@@ -585,6 +616,7 @@ class Daemon:
         self.registered = None
         status_port = modem.get("status_port", fallback=None)
         self.status_port = StatusPort(status_port) if status_port else None
+        self.outages = ModemOutages()
         self.modem = self._ensure_modem()
         self.running = True
 
@@ -674,6 +706,7 @@ class Daemon:
                     self.last_error = str(error)
                     self.modem = None
                     self.registered = None
+            self.outages.observe(self.modem is not None)
             self._report_heartbeat()
             if cycle_ok:
                 self._ping_healthcheck()
@@ -875,6 +908,7 @@ class Daemon:
                         )
         if not modem_ok:
             details["error"] = self.last_error or "modem not initialized"
+        details.update(self.outages.summary())
         try:
             self.client.report_heartbeat(modem_ok, details)
         except requests.RequestException as error:
