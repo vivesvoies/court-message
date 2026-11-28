@@ -66,10 +66,14 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     assert_not @unknown.reload.blocked?
   end
 
-  test "keeps the blocked numbers section from plain members" do
-    get team_url(@team)
+  test "keeps unblocking for team admins" do
+    @unknown.block!(by: @user)
 
+    get team_url(@team)
     assert_select ".TeamShow__blocked", count: 0
+
+    delete unblock_team_contact_url(@team, @unknown)
+    assert @unknown.reload.blocked?
   end
 
   test "focuses the name of an unknown sender's contact" do
