@@ -38,6 +38,10 @@ Rails.application.routes.draw do
     end
     resources :contacts, only: [ :index, :show, :new, :edit, :create, :update, :destroy ] do
       get :search, on: :collection
+      member do
+        post :block
+        delete :block, action: :unblock, as: :unblock
+      end
     end
     resources :users, only: [ :show, :edit, :update ] do
       resources :templates, only: [ :index, :new, :create, :edit, :update, :create, :destroy ]
