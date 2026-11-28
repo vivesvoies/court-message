@@ -4,6 +4,7 @@
 #
 #  id            :bigint           not null, primary key
 #  address       :text
+#  archived_at   :datetime
 #  desc          :text
 #  name          :text             not null
 #  slug          :text             not null
@@ -79,5 +80,25 @@ class TeamTest < ActiveSupport::TestCase
     assert(team.include? user)
     assert_not(other_user.in? team)
     assert_not(team.include? other_user)
+  end
+
+  test "archives and unarchives a team, keeping the first archive date" do
+    team = create(:team)
+    assert_not team.archived?
+    assert_includes Team.active, team
+
+    team.archive!
+    archived_at = team.archived_at
+    assert team.archived?
+    assert_includes Team.archived, team
+    assert_not_includes Team.active, team
+
+    travel 1.day do
+      team.archive!
+    end
+    assert_equal archived_at, team.reload.archived_at
+
+    team.unarchive!
+    assert_not team.reload.archived?
   end
 end

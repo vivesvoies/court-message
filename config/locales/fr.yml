@@ -72,6 +72,11 @@ fr:
       improbable_phone: "ne ressemble pas à un numéro valide"
       blank: "ne peut être vide"
       empty: "ne peut être vide"
+    archived_team:
+      title: "Équipe archivée"
+      message_1: "Cette équipe a été archivée : on ne peut plus l’ouvrir ni envoyer de messages en son nom."
+      message_2: "Si vous avez encore besoin de cette équipe, contactez l’équipe de Court Message pour la rouvrir."
+      logo-alt: "Logo Court Message"
     forbidden:
       title: "403 — Accès refusé"
       message_1: "Vous n’avez pas les autorisations nécessaires pour accéder à cette page."

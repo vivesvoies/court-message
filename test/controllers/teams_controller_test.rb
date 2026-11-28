@@ -73,6 +73,59 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: I18n.t("teams.index.no_team")
   end
 
+  test "should explain that a team is archived on any of its pages" do
+    with_normal_user
+    @team.archive!
+
+    [ team_url(@team), team_conversations_url(@team), team_contacts_url(@team) ].each do |url|
+      get url
+
+      assert_response :forbidden, url
+      assert_select "h2", text: I18n.t("errors.archived_team.title")
+    end
+  end
+
+  test "should explain it to site admins too" do
+    with_site_admin
+    @team.archive!
+
+    get team_url(@team)
+
+    assert_response :forbidden
+    assert_select "h2", text: I18n.t("errors.archived_team.title")
+  end
+
+  test "should leave archived teams out of the picker" do
+    with_normal_user
+    archived = @teams.last
+    archived.archive!
+
+    get teams_url(picker: "show")
+
+    assert_response :success
+    assert_no_match archived.name, response.body
+    assert_match @teams.first.name, response.body
+  end
+
+  test "should send users whose only remaining team is active straight to it" do
+    with_normal_user
+    @teams.drop(1).each(&:archive!)
+
+    get teams_url
+
+    assert_redirected_to team_conversations_url(@teams.first)
+  end
+
+  test "should tell users whose teams are all archived" do
+    with_normal_user
+    @teams.each(&:archive!)
+
+    get teams_url
+
+    assert_response :forbidden
+    assert_select "h2", text: I18n.t("errors.archived_team.title")
+  end
+
   test "should show users on GET /team/:id" do
     with_normal_user
     get team_url(@team)

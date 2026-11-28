@@ -4,6 +4,7 @@
 #
 #  id            :bigint           not null, primary key
 #  address       :text
+#  archived_at   :datetime
 #  desc          :text
 #  name          :text             not null
 #  slug          :text             not null
@@ -30,6 +31,12 @@ class Team < ApplicationRecord
   has_many :conversations, through: :contacts
   delegate :include?, to: :users
 
+  # An archived team stays in the database with its history, but its
+  # members can no longer open it or send anything from it (see Ability and
+  # ApplicationController#reject_archived_team).
+  scope :active, -> { where(archived_at: nil) }
+  scope :archived, -> { where.not(archived_at: nil) }
+
   before_validation :set_slug, if: -> { slug.blank? }
   validates :name, uniqueness: true, presence: true
   validates :slug, uniqueness: true, presence: true
@@ -41,6 +48,18 @@ class Team < ApplicationRecord
   # The sender number this team's outbound messages currently use.
   def outbound_number
     PhoneLine.route_for(self)&.phone || PhoneLine.legacy_number
+  end
+
+  def archived?
+    archived_at.present?
+  end
+
+  def archive!
+    update!(archived_at: Time.current) unless archived?
+  end
+
+  def unarchive!
+    update!(archived_at: nil)
   end
 
   # Sugar for CanCanCan
