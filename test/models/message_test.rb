@@ -119,4 +119,63 @@ class MessageTest
       assert_equal(message, conversation.reload.last_message)
     end
   end
+
+  class ProviderStatus < ActiveSupport::TestCase
+    setup do
+      @message = create(:outbound_message, outbound_uuid: SecureRandom.uuid, status: :unsent)
+    end
+
+    def test_applies_every_status_a_provider_may_report
+      Message::PROVIDER_STATUSES.each do |status|
+        @message.update_columns(status: "unsent")
+
+        assert(@message.record_provider_status!(status))
+        assert_equal(status, @message.reload.status)
+      end
+    end
+
+    def test_refuses_the_statuses_that_are_ours_alone
+      %w[inbound unsent deleted bogus].each do |status|
+        assert_not(@message.record_provider_status!(status), status)
+      end
+      assert_equal("unsent", @message.reload.status)
+    end
+
+    def test_a_late_submitted_never_undoes_what_the_network_said
+      Message::FINAL_STATUSES.each do |final|
+        @message.update_columns(status: final)
+
+        assert(@message.record_provider_status!("submitted"), "ignored, not refused: the caller must not retry")
+        assert_equal(final, @message.reload.status)
+      end
+    end
+
+    def test_submitted_still_follows_a_modem_failure_retried_by_the_gateway
+      @message.update_columns(status: "failed")
+
+      @message.record_provider_status!("submitted")
+
+      assert_equal("submitted", @message.reload.status)
+    end
+
+    def test_keeps_the_report_next_to_what_the_message_already_knew
+      @message.update_columns(provider_info: { "fallback" => { "from" => "+33600000000" } })
+
+      @message.record_provider_status!(:undeliverable, report: { "code" => 0x65 })
+
+      assert_equal(
+        { "fallback" => { "from" => "+33600000000" }, "delivery_report" => { "code" => 0x65 } },
+        @message.reload.provider_info
+      )
+    end
+
+    def test_reads_the_status_as_it_is_in_the_database_not_a_stale_copy
+      stale = Message.find(@message.id)
+      Message.find(@message.id).record_provider_status!("delivered")
+
+      stale.record_provider_status!("submitted")
+
+      assert_equal("delivered", @message.reload.status, "the row lock reloads before deciding")
+    end
+  end
 end
