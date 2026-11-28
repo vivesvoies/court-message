@@ -730,6 +730,65 @@ class DeliveryReportTest(DaemonTestCase):
         self.assertEqual(daemon.journal.awaiting, {})
 
 
+class ModemOutagesTest(unittest.TestCase):
+    def at(self, minutes):
+        return gateway.datetime(2026, 11, 28, 12, tzinfo=gateway.timezone.utc) + gateway.timedelta(minutes=minutes)
+
+    def test_counts_drops_and_minutes_without_a_modem(self):
+        outages = gateway.ModemOutages()
+        for minute, available in [(0, True), (10, False), (13, True), (30, False), (40, False), (45, True)]:
+            outages.observe(available, now=self.at(minute))
+
+        self.assertEqual(outages.summary(now=self.at(60)), {"drops_24h": 2, "minutes_down_24h": 18})
+
+    def test_counts_an_ongoing_outage_up_to_now(self):
+        outages = gateway.ModemOutages()
+        outages.observe(False, now=self.at(0))
+
+        self.assertEqual(outages.summary(now=self.at(7)), {"drops_24h": 1, "minutes_down_24h": 7})
+
+    def test_forgets_what_is_older_than_a_day(self):
+        outages = gateway.ModemOutages()
+        outages.observe(False, now=self.at(0))
+        outages.observe(True, now=self.at(60))
+        later = self.at(60 * 26)
+        outages.observe(True, now=later)
+
+        self.assertEqual(outages.summary(now=later), {"drops_24h": 0, "minutes_down_24h": 0})
+        self.assertEqual(outages.periods, [])
+
+    def test_counts_only_the_part_of_an_outage_within_the_day(self):
+        outages = gateway.ModemOutages()
+        outages.observe(False, now=self.at(0))
+        outages.observe(True, now=self.at(60))
+
+        summary = outages.summary(now=self.at(60 * 24 + 30))
+        self.assertEqual(summary["drops_24h"], 0, "it began more than a day ago")
+        self.assertEqual(summary["minutes_down_24h"], 30, "its last 30 minutes fall within the day")
+
+
+class OutageHeartbeatTest(DaemonTestCase):
+    def test_a_cycle_without_a_modem_counts_as_an_outage(self):
+        daemon = self.build_daemon(unreachable_modem)
+        # Stop after the first cycle's heartbeat.
+        daemon.client.report_heartbeat.side_effect = lambda *_args: daemon.stop()
+
+        daemon.run()
+
+        modem_ok, details = daemon.client.report_heartbeat.call_args.args
+        self.assertFalse(modem_ok)
+        self.assertEqual(details["drops_24h"], 1)
+
+    def test_reports_the_modem_outages_with_each_heartbeat(self):
+        daemon = self.build_daemon(lambda *_args: FakeModem())
+        daemon.outages.observe(False)
+
+        args = self.heartbeat(daemon)
+
+        self.assertEqual(args[1]["drops_24h"], 1)
+        self.assertIn("minutes_down_24h", args[1])
+
+
 class SdNotifyTest(unittest.TestCase):
     def test_sends_the_message_to_the_notify_socket(self):
         with tempfile.TemporaryDirectory() as tmp:
