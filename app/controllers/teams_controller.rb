@@ -6,9 +6,10 @@ class TeamsController < ApplicationController
 
   # GET /teams
   def index
-    @teams = Current.user.teams.active
+    teams = Current.user.teams.to_a
+    @teams = teams.reject(&:archived?)
     # Every team of theirs is archived: say so, rather than "no team".
-    return render_archived_team if @teams.none? && Current.user.teams.archived.any?
+    return render_archived_team if @teams.empty? && teams.any?
 
     redirect_to team_conversations_path(@teams.first) unless show_picker?
   end
