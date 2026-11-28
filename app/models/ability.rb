@@ -20,20 +20,21 @@ class Ability
 
   private
 
-  # Works in their own active teams: reads them, writes to their contacts,
-  # sends messages, keeps their own templates and profile.
+  # Works in their own active teams: reads them, writes to their contacts and
+  # blocks their numbers, sends messages, keeps their own templates and profile.
   def grant_member_rights(user)
     can [ :read, :menu ], Team, id: active_team_ids(user)
     can :read, User, memberships: in_active_teams(user)
     can :update, User, id: user.id
-    can :manage, Contact, in_active_teams(user)
+    can [ :read, :search, :create, :update, :destroy, :block ], Contact, in_active_teams(user)
     can [ :create, :read ], Conversation, in_active_teams(user)
     can :create, Message, in_active_teams(user)
     can :manage, Template, user_id: user.id
   end
 
   # Runs their own active teams: edits them, creates new ones, manages who
-  # belongs to them, and may delete the account of another of their members.
+  # belongs to them, unblocks numbers, and may delete the account of another
+  # of their members.
   def grant_team_admin_rights(user)
     can [ :create, :update ], Team, id: active_team_ids(user)
     can [ :create, :update ], User, memberships: in_active_teams(user)
@@ -41,6 +42,7 @@ class Ability
       other != user && other.teams.any? { |team| active_team_ids(user).include?(team.id) }
     end
     can :manage, Membership, in_active_teams(user)
+    can :unblock, Contact, in_active_teams(user)
   end
 
   # Runs the whole site: every team (archived ones too, to archive and
