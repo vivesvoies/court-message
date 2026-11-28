@@ -1,6 +1,8 @@
 require "test_helper"
 
 class TeamsControllerTest < ActionDispatch::IntegrationTest
+  include QueryCounting
+
   def with_normal_user
     @teams = create_list(:team, 3)
     @user = create(:user, teams: @teams)
@@ -218,5 +220,22 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     patch team_url(@team), params: { team: {} }
     assert_redirected_to team_url(@team)
     assert_equal I18n.t("teams.update.success"), flash[:notice]
+  end
+
+  test "should load the team page in as many queries for 6 members as for 2" do
+    with_normal_user
+    create(:user, teams: [ @team ])
+    with_two = queries_for_get(team_url(@team))
+    create_list(:user, 4, teams: [ @team ])
+
+    assert_equal with_two, queries_for_get(team_url(@team))
+  end
+
+  test "should load the team picker in as many queries for 6 teams as for 3" do
+    with_normal_user
+    with_three = queries_for_get(teams_url(picker: "show"))
+    @user.teams << create_list(:team, 3)
+
+    assert_equal with_three, queries_for_get(teams_url(picker: "show"))
   end
 end
