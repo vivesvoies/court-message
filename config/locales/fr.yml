@@ -307,7 +307,8 @@ fr:
       rejected: *message_error
       failed: *message_error
       expired: *message_error
-      submitted: "Envoi en cours..."
+      submitted: "Envoi en cours…"
+      unconfirmed: "Envoi non confirmé"
       delivered: "Envoyé"
     retry: "↺ Réessayer"
 

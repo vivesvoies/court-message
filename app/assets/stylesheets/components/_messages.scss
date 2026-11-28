@@ -87,6 +87,7 @@
   display: none;
 }
 
+.Message--unsent,
 .Message--submitted,
 .Message--failed,
 .Message--expired,
@@ -99,6 +100,11 @@
       content: " · ";
     }
   }
+}
+
+// A status reads as one unit: "Envoi non confirmé" never breaks mid-label.
+.Message__status-label {
+  white-space: nowrap;
 }
 
 // "↺ Réessayer" next to "Message non distribué": a quiet link that keeps
