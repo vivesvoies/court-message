@@ -38,7 +38,7 @@ class SmsGatewayHealthService
   end
 
   def issues
-    stale_gateways + broken_modems + unstable_modems + stuck_queues + stale_claims + failure_streaks +
+    stale_gateways + broken_modems + unstable_modems + failed_loopbacks + stuck_queues + stale_claims + failure_streaks +
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines
   end
 
@@ -80,6 +80,16 @@ class SmsGatewayHealthService
 
       Issue.new(:warning, "line #{line.phone}",
         "modem out of reach #{drops} time(s), #{minutes} minute(s) in total, over the last 24 hours")
+    end
+  end
+
+  # Lines whose daily loopback SMS never came back: something between the
+  # app and the network is broken (SIM suspended, operator blocking, inbound
+  # lost), even if every other check is green.
+  def failed_loopbacks
+    PhoneLine.active.select(&:loopback_overdue?).map do |line|
+      Issue.new(:error, "line #{line.phone}",
+        "loopback SMS asked for at #{line.loopback_requested_at.iso8601} never came back: the line may not send or receive")
     end
   end
 

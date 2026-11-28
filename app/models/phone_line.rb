@@ -7,6 +7,10 @@
 #  default                :boolean          default(FALSE), not null
 #  fallback_after_minutes :integer
 #  last_modem_check_at    :datetime
+#  loopback_code          :string
+#  loopback_confirmed_at  :datetime
+#  loopback_enabled       :boolean          default(FALSE), not null
+#  loopback_requested_at  :datetime
 #  modem_details          :jsonb
 #  modem_ok               :boolean
 #  phone                  :string           not null
@@ -122,6 +126,44 @@ class PhoneLine < ApplicationRecord
 
   def formatted_phone
     phone.phony_formatted(format: :national)
+  end
+
+  # Daily loopback test of a SIM gateway line (when loopback_enabled): the
+  # app asks the gateway, through its heartbeat, to text its own number with
+  # a single-use code; the gateway reports it when it comes back. The whole
+  # chain is then known to work: app, gateway, modem, network, and back.
+  LOOPBACK_EVERY = 1.day
+  # Asked for during office hours (Paris), after the morning reminders, so
+  # that someone can act on a failure the same day.
+  LOOPBACK_HOURS = 10...17
+  # An SMS to oneself comes back within seconds; past this, it is lost.
+  LOOPBACK_ANSWER_WITHIN = 1.hour
+
+  def loopback_due?(now = Time.current)
+    loopback_enabled? && LOOPBACK_HOURS.cover?(now.hour) &&
+      (loopback_requested_at.nil? || loopback_requested_at <= now - LOOPBACK_EVERY)
+  end
+
+  # A new code, which replaces any previous one: only the latest test counts.
+  def request_loopback!(now = Time.current)
+    code = SecureRandom.alphanumeric(10)
+    update_columns(loopback_code: code, loopback_requested_at: now)
+    code
+  end
+
+  # True when the code is the one asked for, which it then uses up.
+  def confirm_loopback!(code, now = Time.current)
+    return false if loopback_code.blank? || code.blank?
+    return false unless ActiveSupport::SecurityUtils.secure_compare(loopback_code, code.to_s)
+
+    update_columns(loopback_code: nil, loopback_confirmed_at: now)
+    true
+  end
+
+  # Asked for long enough ago, and still not back.
+  def loopback_overdue?(now = Time.current)
+    loopback_enabled? && loopback_requested_at.present? && loopback_requested_at < now - LOOPBACK_ANSWER_WITHIN &&
+      (loopback_confirmed_at.nil? || loopback_confirmed_at < loopback_requested_at)
   end
 
   def record_modem_check!(ok:, details: nil)

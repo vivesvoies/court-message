@@ -11,7 +11,12 @@ module Gateway
         return head :not_found unless line
 
         line.record_modem_check!(ok: modem_ok, details: details)
-        head :ok
+        # A working modem is asked for its daily loopback test (see PhoneLine).
+        if modem_ok && line.loopback_due?
+          render json: { loopback: line.request_loopback! }
+        else
+          head :ok
+        end
       end
 
       private
