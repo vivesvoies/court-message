@@ -18,7 +18,8 @@
       <% end %>
       <div class="TeamShow__members-list">
         <%= turbo_frame_tag "team_members" do %>
-          <%= render @team.memberships %>
+          <%# Each member's memberships and teams: what can? :update, user reads. %>
+          <%= render @team.memberships.includes(user: { memberships: :team }) %>
         <% end %>
       </div>
     </div>

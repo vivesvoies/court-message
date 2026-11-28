@@ -6,7 +6,8 @@ class TeamsController < ApplicationController
 
   # GET /teams
   def index
-    teams = Current.user.teams.to_a
+    # Memberships preloaded for each team's member count.
+    teams = Current.user.teams.includes(:memberships).to_a
     @teams = teams.reject(&:archived?)
     # Every team of theirs is archived: say so, rather than "no team".
     return render_archived_team if @teams.empty? && teams.any?
