@@ -1,7 +1,7 @@
 require "test_helper"
-require_relative "../support/vonage_webhook_signing"
+require_relative "../../../support/vonage_webhook_signing"
 
-class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
+class Webhooks::Vonage::InboundMessagesControllerTest < ActionDispatch::IntegrationTest
   include VonageWebhookSigning
 
   setup do
@@ -15,7 +15,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
     DatabaseCleaner.strategy = :truncation
 
     assert_difference([ "Message.count" ]) do
-      post inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "abc" }
+      post vonage_inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "abc" }
     end
 
     assert_response :success
@@ -26,7 +26,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
   test "should refuse POST requests from unknown numbers" do
     DatabaseCleaner.strategy = :truncation
 
-    post inbound_messages_path, params: { to: fake_number, from: fake_number, text: "abc" }
+    post vonage_inbound_messages_path, params: { to: fake_number, from: fake_number, text: "abc" }
     assert_response :bad_request
   ensure
     DatabaseCleaner.strategy = @previous_strategy
@@ -36,7 +36,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
     DatabaseCleaner.strategy = :truncation
 
     assert_raise(ActionController::ParameterMissing) do
-      post inbound_messages_path, params: { content: "hello" }
+      post vonage_inbound_messages_path, params: { content: "hello" }
     end
   ensure
     DatabaseCleaner.strategy = @previous_strategy
@@ -49,7 +49,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
     conversation = contact.conversation
     assert conversation.read?
 
-    post inbound_messages_path, params: { to: fake_number, from: contact.phone, text: "abc" }
+    post vonage_inbound_messages_path, params: { to: fake_number, from: contact.phone, text: "abc" }
     assert conversation.reload.unread?
   ensure
     DatabaseCleaner.strategy = @previous_strategy
@@ -57,7 +57,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
 
   test "should set Conversation#last_message on create" do
     DatabaseCleaner.strategy = :truncation
-    post inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "def" }
+    post vonage_inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "def" }
 
     assert_equal "def", @contact.conversation.last_message.content
   ensure
@@ -71,7 +71,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
       body = { to: fake_number, from: @contact.phone, text: "signed" }.to_json
 
       assert_difference([ "Message.count" ]) do
-        post inbound_messages_path, params: body, headers: signed_webhook_headers(body)
+        post vonage_inbound_messages_path, params: body, headers: signed_webhook_headers(body)
       end
       assert_response :created
     end
@@ -82,7 +82,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
   test "should refuse unsigned requests when a signature secret is configured" do
     with_signature_secret do
       assert_no_difference([ "Message.count" ]) do
-        post inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "abc" }
+        post vonage_inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "abc" }
       end
       assert_response :unauthorized
     end
@@ -92,7 +92,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
     with_signature_secret do
       body = { to: fake_number, from: @contact.phone, text: "abc" }.to_json
 
-      post inbound_messages_path, params: body, headers: signed_webhook_headers(body, secret: "wrong-secret")
+      post vonage_inbound_messages_path, params: body, headers: signed_webhook_headers(body, secret: "wrong-secret")
       assert_response :unauthorized
     end
   end
@@ -102,7 +102,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
       body = { to: fake_number, from: @contact.phone, text: "tampered" }.to_json
       other_hash = Digest::SHA256.hexdigest("something else")
 
-      post inbound_messages_path, params: body, headers: signed_webhook_headers(body, payload_hash: other_hash)
+      post vonage_inbound_messages_path, params: body, headers: signed_webhook_headers(body, payload_hash: other_hash)
       assert_response :unauthorized
     end
   end
@@ -112,7 +112,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
 
     with_signature_secret do
       Sentry.stub(:capture_message, ->(message, **opts) { reported << [ message, opts ] }) do
-        post inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "abc" }
+        post vonage_inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "abc" }
       end
     end
 
@@ -120,7 +120,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
     message, opts = reported.sole
     assert_match(/signature rejected/, message)
     assert_equal :warning, opts[:level]
-    assert_equal VonageWebhookAuthentication::REJECTION_FINGERPRINT, opts[:fingerprint]
+    assert_equal Webhooks::Vonage::Authentication::REJECTION_FINGERPRINT, opts[:fingerprint]
     assert_equal "no bearer token", opts.dig(:extra, :reason)
   end
 
@@ -129,7 +129,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
       body = { to: fake_number, from: @contact.phone, text: "unbound" }.to_json
 
       assert_no_difference([ "Message.count" ]) do
-        post inbound_messages_path, params: body, headers: signed_webhook_headers(body, omit_payload_hash: true)
+        post vonage_inbound_messages_path, params: body, headers: signed_webhook_headers(body, omit_payload_hash: true)
       end
       assert_response :unauthorized
     end
@@ -145,7 +145,7 @@ class InboundMessagesControllerTest < ActionDispatch::IntegrationTest
 
     Sentry.stub(:capture_message, ->(message) { captured << message }) do
       assert_difference([ "Message.count" ]) do
-        post inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "unsigned" }
+        post vonage_inbound_messages_path, params: { to: fake_number, from: @contact.phone, text: "unsigned" }
       end
     end
 
