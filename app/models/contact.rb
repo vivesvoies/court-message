@@ -52,6 +52,8 @@ class Contact < ApplicationRecord
   scope :unidentified, -> { inbound_origin.where(name: [ nil, "" ]) }
   scope :blocked, -> { where.not(blocked_at: nil) }
   scope :not_blocked, -> { where(blocked_at: nil) }
+  # Neither blocked nor waiting to be named.
+  scope :in_directory, -> { not_blocked.where("contacts.origin <> 'inbound' OR COALESCE(contacts.name, '') <> ''") }
 
   after_commit :update_team_lists, if: :team_lists_changed?
 
@@ -105,7 +107,8 @@ class Contact < ApplicationRecord
 
   def update_team_lists
     team&.broadcast_unknown_senders_count
-    conversation&.broadcast_relist unless destroyed?
+    # A new contact's conversation reaches its list with its first message.
+    conversation&.broadcast_relist unless destroyed? || previously_new_record?
   end
 
   # Assign (rather than update_columns) so the values ride along with the
