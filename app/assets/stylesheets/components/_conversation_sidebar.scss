@@ -238,7 +238,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: .45em;
+    gap: .8em; // room for the count, which overhangs the icon
     width: 100%;
     padding: 1rem .5rem;
     white-space: nowrap;
@@ -304,8 +304,15 @@
 }
 
 /// Team page: numbers the team blocked.
+// Lined up with the members above it.
 .TeamShow__blocked {
-  margin-top: 2rem;
+  margin: 2rem 3.5rem 3.5rem;
+}
+
+// Lined up with the contact form below it.
+.ContactEdit__unknown-hint {
+  margin: 0;
+  padding: 1rem 2.5rem 0;
 }
 
 .TeamShow__blocked-list {
