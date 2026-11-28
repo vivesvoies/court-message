@@ -186,6 +186,7 @@ fr:
       name_contact: "Créer le contact"
       block_number: "Bloquer le numéro"
       block_confirm: "Bloquer ce numéro ? Ses prochains SMS seront ignorés et la conversation disparaîtra des listes. Vous pourrez le débloquer depuis la page de l’équipe."
+      block_button: "Bloquer"
     unknown_sender: "Expéditeur inconnu"
     create:
       success: "Conversation crée."
