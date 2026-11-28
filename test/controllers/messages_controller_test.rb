@@ -131,7 +131,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should not update message" do
-    # See OutboundMessagesControllerTest for message status update tests
+    # See Webhooks::Vonage::StatusesControllerTest for message status update tests
     assert_raises(NoMethodError) {
       patch message_url(@message), params: { message: {} }
     }
@@ -186,7 +186,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should handle failed outbound message submission" do
-    post outbound_messages_path, params: { message_uuid: @message.outbound_uuid, status: "failed" }
+    post vonage_statuses_path, params: { message_uuid: @message.outbound_uuid, status: "failed" }
 
     assert_equal "failed", @message.reload.status
     assert_response :ok

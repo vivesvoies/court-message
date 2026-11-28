@@ -199,7 +199,7 @@ class ConversationTest < ActiveSupport::TestCase
     conversation = create(:conversation, contact: contact)
     message = build(:inbound_message, sender: contact, conversation: conversation)
 
-    # Replicate InboundMessagesController#create flow
+    # Replicate Webhooks::Vonage::InboundMessagesController#create flow
     assert_turbo_stream_broadcasts "team_conversations_list_#{team.id}" do
       ActiveRecord::Base.transaction do
         message.save!

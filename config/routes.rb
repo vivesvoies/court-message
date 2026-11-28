@@ -45,9 +45,11 @@ Rails.application.routes.draw do
   end
   resources :memberships, only: [ :new, :create, :destroy ]
 
-  # Messaging services routes
-  resources :inbound_messages, only: [ :create ]
-  resources :outbound_messages, only: [ :create ]
+  # Webhooks Vonage calls. These URLs are set in the Vonage dashboard: keep them.
+  scope module: "webhooks/vonage", as: :vonage do
+    post "inbound_messages", to: "inbound_messages#create", as: :inbound_messages
+    post "outbound_messages", to: "statuses#create", as: :statuses
+  end
 
   # API polled by our own SMS gateways (SIM modems), token-authenticated.
   namespace :gateway do
