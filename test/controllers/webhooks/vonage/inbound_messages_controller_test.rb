@@ -23,14 +23,26 @@ class Webhooks::Vonage::InboundMessagesControllerTest < ActionDispatch::Integrat
     DatabaseCleaner.strategy = @previous_strategy
   end
 
-  test "should refuse POST requests from unknown numbers" do
-    DatabaseCleaner.strategy = :truncation
+  test "should take SMS from unknown numbers, for the line's reception team" do
+    team = create(:team)
+    line = create(:phone_line, inbound_team: team)
 
-    post vonage_inbound_messages_path, params: { to: fake_number, from: fake_number, text: "abc" }
-    assert_response :bad_request
-  ensure
-    DatabaseCleaner.strategy = @previous_strategy
+    assert_difference("team.contacts.count", 1) do
+      post vonage_inbound_messages_path, params: { to: line.phone.delete_prefix("+"), from: "33639980002", text: "abc" }
+    end
+    assert_response :created
+    assert team.contacts.last.unidentified?
   end
+
+  test "should not lose SMS from unknown numbers on a line without a reception team" do
+    create(:user, role: :super_admin)
+
+    assert_emails(1) do
+      post vonage_inbound_messages_path, params: { to: fake_number, from: "33639980002", text: "abc" }
+    end
+    assert_response :created
+  end
+
 
   test "should refuse POST requests without required params" do
     DatabaseCleaner.strategy = :truncation

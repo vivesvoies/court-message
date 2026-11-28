@@ -181,7 +181,7 @@ class ReadStatusTest < ApplicationSystemTestCase
 
   # Same path as an SMS arriving through Vonage or a gateway.
   def receive_reply(conversation)
-    InboundMessagesService.new({ from: conversation.contact.phone, text: "Une réponse" }).save
+    InboundMessagesService.new({ from: conversation.contact.phone, text: "Une réponse" }).call
   end
 
   # Same path as MessagesController#create, from another browser.

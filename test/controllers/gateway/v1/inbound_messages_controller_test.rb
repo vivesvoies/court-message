@@ -58,12 +58,27 @@ class Gateway::V1::InboundMessagesControllerTest < ActionDispatch::IntegrationTe
     DatabaseCleaner.strategy = @previous_strategy
   end
 
-  test "should refuse SMS from unknown numbers" do
-    post gateway_v1_inbound_messages_path, params: { to: @line.phone, from: fake_number, text: "abc" },
+  test "should take SMS from unknown numbers, for the line's reception team" do
+    team = create(:team)
+    @line.update!(inbound_team: team)
+
+    post gateway_v1_inbound_messages_path, params: { to: @line.phone, from: "+33639980002", text: "abc" },
          headers: auth_header
 
-    assert_response :unprocessable_entity
+    assert_response :created
+    assert team.contacts.find_by(phone: "+33639980002").unidentified?
   end
+
+  test "should forward SMS from senders that are not people, so the gateway can delete them" do
+    create(:user, role: :super_admin)
+
+    assert_emails(1) do
+      post gateway_v1_inbound_messages_path, params: { to: @line.phone, from: "2050", text: "Nouveau message vocal" },
+           headers: auth_header
+    end
+    assert_response :created
+  end
+
 
   test "should refuse SMS without required params" do
     assert_raise(ActionController::ParameterMissing) do

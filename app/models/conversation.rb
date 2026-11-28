@@ -33,13 +33,19 @@ class Conversation < ApplicationRecord
   after_update_commit :broadcast_list_update
   after_rollback :forget_new_last_message
 
-  scope :for_team, ->(team) {
-                     includes({ contact: :team }, :last_message).where(contacts: { team_id: team.id }).order(Arel.sql("COALESCE(messages.updated_at, conversations.updated_at) DESC"))
-                   }
+  # A team's conversations fall in two exclusive lists: its contacts', and
+  # its unknown senders' (contacts an SMS created and nobody named yet). A
+  # blocked contact's conversation is in neither. See Contact#unidentified?.
+  UNIDENTIFIED_SQL = "contacts.origin = 'inbound' AND COALESCE(contacts.name, '') = ''".freeze
 
-  scope :for_user, ->(user, team) {
-                    includes({ contact: :team }, :last_message).where(contacts: { team_id: team.id }, id: user.conversation_ids).order(Arel.sql("COALESCE(messages.updated_at, conversations.updated_at) DESC"))
-                  }
+  scope :listed_for, ->(team) {
+    includes({ contact: :team }, :last_message).references(:contacts)
+      .where(contacts: { team_id: team.id, blocked_at: nil })
+      .order(Arel.sql("COALESCE(messages.updated_at, conversations.updated_at) DESC"))
+  }
+  scope :for_team, ->(team) { listed_for(team).where.not(UNIDENTIFIED_SQL) }
+  scope :for_user, ->(user, team) { for_team(team).where(id: user.conversation_ids) }
+  scope :for_unknown_senders, ->(team) { listed_for(team).where(UNIDENTIFIED_SQL) }
 
   def self.find_preloaded(id)
     includes({ messages: :sender }, :contact, :agents).find(id)
@@ -62,6 +68,31 @@ class Conversation < ApplicationRecord
   def unread? = !read?
 
   def status = read? ? "read" : "unread"
+
+  # The streams of the lists this conversation belongs to, as its contact is
+  # now: the team's and its agents' for a known contact, the team's unknown
+  # senders' for an unidentified one, none for a blocked one.
+  def list_streams
+    return [] if contact.blocked?
+    return [ self.class.unknown_senders_stream(team) ] if contact.unidentified?
+
+    [ "team_conversations_list_#{team.id}", *agents.map { |agent| "user_conversations_list_#{agent.id}" } ]
+  end
+
+  def self.unknown_senders_stream(team) = "team_unknown_conversations_list_#{team.id}"
+
+  # Its contact was named, blocked or unblocked: off every list it may have
+  # been on, then onto the ones it belongs to now. On a given stream the
+  # remove always comes first, so a list never shows it twice.
+  def broadcast_relist
+    current = self.class.uncached { self.class.find_by(id:) }
+    return unless current
+
+    current.all_list_streams.each { |stream| current.broadcast_remove_to stream }
+    current.list_streams.each do |stream|
+      current.broadcast_prepend_to stream, partial: "conversations/conversation", locals: { conversation: current }
+    end
+  end
 
   private
 
@@ -97,6 +128,11 @@ class Conversation < ApplicationRecord
 
   protected
 
+  def all_list_streams
+    [ "team_conversations_list_#{team.id}", self.class.unknown_senders_stream(team),
+      *agents.map { |agent| "user_conversations_list_#{agent.id}" } ]
+  end
+
   # Every update of a conversation goes through the streams its lists already
   # follow, the team's and each agent's: one stream keeps its messages in
   # order, so a refresh cannot overtake the move before it (or the reverse),
@@ -112,11 +148,5 @@ class Conversation < ApplicationRecord
     list_streams.each do |stream|
       broadcast_replace_to stream, partial: "conversations/conversation", locals: { conversation: self }
     end
-  end
-
-  private
-
-  def list_streams
-    [ "team_conversations_list_#{team.id}", *agents.map { |agent| "user_conversations_list_#{agent.id}" } ]
   end
 end

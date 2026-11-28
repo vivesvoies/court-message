@@ -18,11 +18,13 @@
 #  created_at             :datetime         not null
 #  updated_at             :datetime         not null
 #  fallback_phone_line_id :bigint
+#  inbound_team_id        :bigint
 #  sms_gateway_id         :bigint
 #
 # Indexes
 #
 #  index_phone_lines_on_fallback_phone_line_id  (fallback_phone_line_id)
+#  index_phone_lines_on_inbound_team_id         (inbound_team_id)
 #  index_phone_lines_on_phone                   (phone) UNIQUE
 #  index_phone_lines_on_single_default          (default) UNIQUE WHERE ("default" = true)
 #  index_phone_lines_on_sms_gateway_id          (sms_gateway_id)
@@ -30,6 +32,7 @@
 # Foreign Keys
 #
 #  fk_rails_...  (fallback_phone_line_id => phone_lines.id)
+#  fk_rails_...  (inbound_team_id => teams.id)
 #  fk_rails_...  (sms_gateway_id => sms_gateways.id)
 #
 require "test_helper"

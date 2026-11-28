@@ -152,7 +152,7 @@ class ConversationListBroadcastsTest < ActiveSupport::TestCase
 
   # Same path as an SMS arriving through Vonage or a gateway.
   def receive_sms
-    InboundMessagesService.new({ from: @contact.phone, text: "Une réponse" }).save
+    InboundMessagesService.new({ from: @contact.phone, text: "Une réponse" }).call
   end
 
   # Same path as MessagesController#create.
