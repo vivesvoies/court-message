@@ -7,4 +7,10 @@ module MessagesHelper
 
     message.delivery_unconfirmed? ? t("messages.status.unconfirmed") : t("messages.status.submitted")
   end
+
+  # Statuses that call for the agent's attention get a warning icon: not
+  # delivered, or not confirmed.
+  def message_status_warning?(message)
+    message.retryable? || message.delivery_unconfirmed?
+  end
 end
