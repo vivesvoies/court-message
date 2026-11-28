@@ -30,7 +30,11 @@ class Conversation < ApplicationRecord
   belongs_to :last_message, class_name: "Message", optional: true
 
   before_update :remember_new_last_message
-  after_update_commit :broadcast_list_update
+  # On creation too: a conversation created with its first message (an SMS
+  # from a number that had none) commits as a creation, and would otherwise
+  # reach no list until its next message. One declaration: Rails keeps only
+  # the last of after_create_commit/after_update_commit for a same method.
+  after_commit :broadcast_list_update, on: %i[ create update ]
   after_rollback :forget_new_last_message
 
   # A team's conversations fall in two exclusive lists: its contacts', and

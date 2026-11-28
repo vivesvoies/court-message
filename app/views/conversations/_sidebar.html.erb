@@ -15,13 +15,27 @@
 
 <div class="ConversationSwitcher">
   <%= turbo_stream_from turbo_stream_name %>
-  <div class="ConversationSwitcher__header">
-    <h3 class="<%= "active" if params[:show] == "mine" %>">
-      <%= button_to t(".my_conversations"), team_conversations_path(), params: { show: "mine" }, method: :get %>
-    </h3>
-    <h3 class="<%= "active" if params[:show] == "all"|| params[:show].nil? %>">
-      <%= button_to t(".all_conversations"), team_conversations_path(), params: { show: "all" }, method: :get %>
-    </h3>
+  <%# The count on the third tab follows its own stream, whatever list is open. %>
+  <%= turbo_stream_from Team.unknown_senders_count_stream(team) %>
+  <div class="ConversationSwitcher__header" role="tablist">
+    <% { "mine" => [ "contact", t(".my_conversations") ],
+         "all" => [ "team", t(".all_conversations") ],
+         "unknown" => [ "chat-bubble", t(".unknown_senders") ] }.each do |list, (icon, label)| %>
+      <% active = list == (@show || "all") %>
+      <h3 class="ConversationSwitcher__tab <%= "active" if active %>" role="presentation">
+        <%= button_to team_conversations_path(), params: { show: list }, method: :get,
+              title: label, role: "tab", aria: { selected: active, label: } do %>
+          <span class="ConversationSwitcher__icon">
+            <i class="cm-icon-<%= icon %> cm-icon--sm" aria-hidden="true"></i>
+            <% if list == "unknown" %>
+              <span class="ConversationSwitcher__question" aria-hidden="true">?</span>
+              <%= render "conversations/unknown_senders_count", team:, count: team.unknown_senders_count %>
+            <% end %>
+          </span>
+          <span class="ConversationSwitcher__label"><%= label %></span>
+        <% end %>
+      </h3>
+    <% end %>
   </div>
   <ol id="conversations"
       class="ConversationList"
@@ -33,7 +47,7 @@
       data-conversation-list-link-class="Conversation__link">
     <%= render conversations %>
     <% if @has_next_page %>
-      <%= turbo_frame_tag "next_page", src: team_conversations_path(team, show: params[:show], page: @page + 1), loading: :lazy do %>
+      <%= turbo_frame_tag "next_page", src: team_conversations_path(team, show: @show, page: @page + 1), loading: :lazy do %>
         <li class="ConversationList__loading"></li>
       <% end %>
     <% end %>

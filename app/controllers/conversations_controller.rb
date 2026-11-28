@@ -2,9 +2,11 @@ class ConversationsController < ApplicationController
   layout "viewer"
 
   PAGE_SIZE = 25
+  # The tabs of the conversation list, each with its own stream: the agent's
+  # conversations, the team's, and the team's unknown senders'.
+  LISTS = %w[mine all unknown].freeze
 
   before_action :set_team, only: %i[ index show create ]
-  before_action :all_conversations, only: %i[ index ]
   before_action :set_conversation, only: %i[ show ]
   before_action :set_templates, only: %i[ index show ]
 
@@ -13,13 +15,8 @@ class ConversationsController < ApplicationController
 
   # GET team/:team_slug/conversations
   def index
-    if params[:show] == "mine"
-      @conversations = Conversation.for_user(current_user, @team)
-      @turbo_stream_name = "user_conversations_list_#{current_user.id}"
-    else
-      @conversations = Conversation.for_team(@team)
-      @turbo_stream_name = "team_conversations_list_#{@team.id}"
-    end
+    @show = LISTS.include?(params[:show]) ? params[:show] : "all"
+    load_list
 
     paginate_conversations
 
@@ -43,10 +40,19 @@ class ConversationsController < ApplicationController
 
   private
 
+  # On a full page load: the list the open conversation belongs to.
   def all_conversations
-    @conversations = Conversation.for_team(@team)
-    @turbo_stream_name ||= "team_conversations_list_#{@team.id}"
+    @show = @conversation&.contact&.unidentified? ? "unknown" : "all"
+    load_list
     paginate_conversations
+  end
+
+  def load_list
+    @conversations, @turbo_stream_name = case @show
+    when "mine" then [ Conversation.for_user(current_user, @team), "user_conversations_list_#{current_user.id}" ]
+    when "unknown" then [ Conversation.for_unknown_senders(@team), Conversation.unknown_senders_stream(@team) ]
+    else [ Conversation.for_team(@team), "team_conversations_list_#{@team.id}" ]
+    end
   end
 
   def paginate_conversations

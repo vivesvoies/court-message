@@ -174,11 +174,19 @@ fr:
       new: "Écrire un message"
       my_conversations: "Mes conversations"
       all_conversations: "Toutes les conversations"
+      unknown_senders: "Expéditeurs inconnus"
+      unknown_senders_count:
+        one: "%{count} expéditeur inconnu"
+        other: "%{count} expéditeurs inconnus"
     team_picker:
       switch_team: "Changer d’équipe"
       team: "Équipes"
     conversation_detail:
       profile: "Fiche contact"
+      name_contact: "Créer le contact"
+      block_number: "Bloquer le numéro"
+      block_confirm: "Bloquer ce numéro ? Ses prochains SMS seront ignorés et la conversation disparaîtra des listes. Vous pourrez le débloquer depuis la page de l’équipe."
+    unknown_sender: "Expéditeur inconnu"
     create:
       success: "Conversation crée."
 
@@ -210,6 +218,12 @@ fr:
       success: "Conversation et fiche contact créées."
     update:
       success: "Fiche mise à jour."
+    edit:
+      unknown_hint: "Ce numéro vous a écrit sans être dans le répertoire. Donnez-lui un nom : sa conversation rejoindra « Toutes les conversations »."
+    block:
+      success: "Numéro bloqué. Ses prochains SMS seront ignorés."
+    unblock:
+      success: "Numéro débloqué."
     destroy:
       success: "Conversation et fiche contact supprimées."
     index:
@@ -232,6 +246,11 @@ fr:
       added: "Membre ajouté à l’équipe."
 
   teams:
+    blocked_numbers:
+      title: "Numéros bloqués"
+      none: "Aucun numéro bloqué."
+      since: "bloqué le %{date} par %{by}"
+      unblock: "Débloquer"
     team:
       open: "Ouvrir la messagerie"
       settings: "Configurer"
