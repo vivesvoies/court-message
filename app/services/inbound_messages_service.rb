@@ -1,34 +1,54 @@
-# This class is responsible for parsing inbound requests
-# and creating Message objects, whichever channel they arrive on (Vonage
-# webhook or one of our SMS gateways).
-# If no contact is found, will not create it.
-
-# TODO: When the same phone number belongs to a Contact in different teams.
-# TODO: Notify of inbound messages that don't have a corresponding Contact
-
+# Takes an inbound SMS, from Vonage's webhook or one of our SMS gateways, to
+# where InboundRouting says it belongs, and reports what happened:
+#
+# - :saved: the message is in its conversation, marked unread;
+# - :forwarded: not for a conversation (not a person, or nobody to receive
+#   it), emailed to super admins instead;
+# - :ignored: from a number its team blocked;
+# - :invalid: unusable (no text).
+#
+# The first three are handled for good: the gateway can delete the SMS.
 class InboundMessagesService
-  attr_reader :message
+  attr_reader :message, :outcome
 
   def initialize(params, phone_line: nil)
-    phone = PhonyRails.normalize_number(params[:from])
-    sender = Contact.find_by(phone:) # TODO: handle contacts that belong to multiple Teams
-
-    conversation = sender&.find_or_create_conversation!
-    content = params[:text]
-
-    @message = Message.new(sender:, conversation:, content:, provider_info: params, status: :inbound, phone_line:)
+    @params = params
+    @routing = InboundRouting.new(from: params[:from], to: params[:to], phone_line:)
   end
 
-  # Persists the message and flags its conversation as unread. Returns false
-  # when the message is invalid, e.g. the sender matches no Contact.
-  def save
-    return false unless @message.valid?
+  def call
+    return @outcome = :invalid if @params[:text].blank? || @params[:from].blank?
 
-    ActiveRecord::Base.transaction do
-      @message.save!
-      @message.conversation.mark_as_unread!
+    route = @routing.route
+    @outcome = case route.outcome
+    when :contact, :new_contact then save(route.contact)
+    when :blocked then :ignored
+    else forward(route.outcome)
     end
+  end
 
-    @message.persisted?
+  private
+
+  def save(contact)
+    ActiveRecord::Base.transaction do
+      contact.save! if contact.new_record?
+      conversation = contact.find_or_create_conversation!
+      @message = Message.create!(
+        sender: contact, conversation:, content: @params[:text], provider_info: @params,
+        status: :inbound, phone_line: @routing.phone_line
+      )
+      conversation.mark_as_unread!
+    end
+    :saved
+  end
+
+  # Sent now, inside the request: if it fails, the SMS stays with its sender
+  # (gateway or Vonage), which tries again, rather than being lost.
+  def forward(reason)
+    SystemMessagesMailer.inbound(
+      sender: @params[:from].to_s, text: @params[:text].to_s, reason:,
+      line_phone: @routing.phone_line&.phone, received_at: @params[:received_at] || @params[:timestamp]
+    ).deliver_now
+    :forwarded
   end
 end

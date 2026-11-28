@@ -3,27 +3,33 @@
 # Table name: contacts
 #
 #  id                   :bigint           not null, primary key
+#  blocked_at           :datetime
 #  email                :string
 #  name                 :string
 #  notes                :text
 #  notes_updated_at     :datetime
+#  origin               :string           default("agent"), not null
 #  phone                :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
+#  blocked_by_id        :bigint
 #  created_by_id        :bigint
 #  notes_last_editor_id :bigint
 #  team_id              :bigint           not null
 #
 # Indexes
 #
+#  index_contacts_on_blocked_by_id         (blocked_by_id)
 #  index_contacts_on_created_by_id         (created_by_id)
 #  index_contacts_on_notes_last_editor_id  (notes_last_editor_id)
 #  index_contacts_on_phone                 (phone)
 #  index_contacts_on_team_id               (team_id)
 #  index_contacts_on_team_id_and_phone     (team_id,phone) UNIQUE
+#  index_contacts_unidentified_by_team     (team_id) WHERE (((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))
 #
 # Foreign Keys
 #
+#  fk_rails_...  (blocked_by_id => users.id)
 #  fk_rails_...  (created_by_id => users.id)
 #  fk_rails_...  (notes_last_editor_id => users.id)
 #  fk_rails_...  (team_id => teams.id)
@@ -36,6 +42,18 @@ class Contact < ApplicationRecord
   belongs_to :team
   belongs_to :notes_last_editor, class_name: "User", optional: true
   belongs_to :created_by, class_name: "User", optional: true
+  belongs_to :blocked_by, class_name: "User", optional: true
+
+  # Who brought the contact in: an agent, or an SMS from a number nobody had
+  # saved (see InboundRouting). The latter stays "unidentified", in the
+  # team's "Expéditeurs inconnus" list, until an agent names it.
+  enum :origin, { agent: "agent", inbound: "inbound" }, suffix: true
+
+  scope :unidentified, -> { inbound_origin.where(name: [ nil, "" ]) }
+  scope :blocked, -> { where.not(blocked_at: nil) }
+  scope :not_blocked, -> { where(blocked_at: nil) }
+
+  after_commit :update_team_lists, if: :team_lists_changed?
 
   phony_normalize :phone
   validates :phone, presence: true, uniqueness: { scope: :team_id }, phony_plausible: true
@@ -57,7 +75,38 @@ class Contact < ApplicationRecord
     phone.phony_formatted(format: :national)
   end
 
+  def unidentified?
+    inbound_origin? && name.blank?
+  end
+
+  def blocked?
+    blocked_at.present?
+  end
+
+  # The team stops hearing from this number: its conversation leaves every
+  # list, and its next SMS are ignored (see InboundRouting).
+  def block!(by:)
+    update!(blocked_at: Time.current, blocked_by: by)
+  end
+
+  def unblock!
+    update!(blocked_at: nil, blocked_by: nil)
+  end
+
   private
+
+  # Naming, blocking or unblocking a contact moves its conversation between
+  # the team's lists, and changes the count of unknown senders.
+  def team_lists_changed?
+    return inbound_origin? if previously_new_record? || destroyed?
+
+    saved_change_to_name? || saved_change_to_blocked_at? || saved_change_to_origin?
+  end
+
+  def update_team_lists
+    team&.broadcast_unknown_senders_count
+    conversation&.broadcast_relist unless destroyed?
+  end
 
   # Assign (rather than update_columns) so the values ride along with the
   # UPDATE that is already being written.

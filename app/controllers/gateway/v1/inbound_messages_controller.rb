@@ -10,12 +10,14 @@ module Gateway
         # so a 201 lost to a network timeout must not create a duplicate.
         return head :created if already_received?
 
-        if InboundMessagesService.new(inbound_params, phone_line: receiving_line).save
-          head :created
-        else
-          # The sender does not match any Contact (or the payload is invalid):
-          # acknowledge with an error the gateway should not retry.
+        if InboundMessagesService.new(inbound_params, phone_line: receiving_line).call == :invalid
+          # Unusable as is: acknowledge with an error the gateway should not
+          # retry (it logs the SMS before deleting it).
           head :unprocessable_entity
+        else
+          # Saved, forwarded to super admins, or ignored (blocked number):
+          # handled for good, the SMS can leave the SIM.
+          head :created
         end
       end
 

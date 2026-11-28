@@ -1,0 +1,9 @@
+<%= @reason == :not_a_person ? "Un SMS d’un expéditeur qui n’est pas une personne" : "Un SMS d’un numéro inconnu, sur une ligne sans équipe de réception" %> :
+
+De : <%= @sender %>
+Reçu sur : <%= @line_phone || "ligne inconnue" %>
+<% if @received_at.present? %>Le : <%= @received_at %>
+<% end %>
+<%= @text %>
+
+Il n’apparaît dans aucune conversation de Court-message.

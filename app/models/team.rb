@@ -62,6 +62,22 @@ class Team < ApplicationRecord
     update!(archived_at: nil)
   end
 
+  # Conversations waiting in the team's "Expéditeurs inconnus" list.
+  def unknown_senders_count
+    contacts.unidentified.not_blocked.count
+  end
+
+  def self.unknown_senders_count_stream(team) = "team_unknown_senders_count_#{team.id}"
+
+  # The count on the "Expéditeurs inconnus" tab, followed whatever tab is open.
+  def broadcast_unknown_senders_count
+    Turbo::StreamsChannel.broadcast_replace_to(
+      self.class.unknown_senders_count_stream(self),
+      target: "unknown_senders_count_#{id}",
+      partial: "conversations/unknown_senders_count", locals: { team: self, count: unknown_senders_count }
+    )
+  end
+
   # Sugar for CanCanCan
   def team = self
 

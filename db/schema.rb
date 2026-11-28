@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -30,11 +30,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
     t.string "phone"
     t.bigint "team_id", null: false
     t.datetime "updated_at", null: false
+    t.string "origin", default: "agent", null: false
+    t.datetime "blocked_at"
+    t.bigint "blocked_by_id"
+    t.index ["blocked_by_id"], name: "index_contacts_on_blocked_by_id"
     t.index ["created_by_id"], name: "index_contacts_on_created_by_id"
     t.index ["notes_last_editor_id"], name: "index_contacts_on_notes_last_editor_id"
     t.index ["phone"], name: "index_contacts_on_phone"
     t.index ["team_id", "phone"], name: "index_contacts_on_team_id_and_phone", unique: true
     t.index ["team_id"], name: "index_contacts_on_team_id"
+    t.index ["team_id"], name: "index_contacts_unidentified_by_team", where: "(((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))"
   end
 
   create_table "conversations", force: :cascade do |t|
@@ -101,8 +106,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
     t.string "loopback_code"
     t.datetime "loopback_requested_at"
     t.datetime "loopback_confirmed_at"
+    t.bigint "inbound_team_id"
     t.index ["default"], name: "index_phone_lines_on_single_default", unique: true, where: "(\"default\" = true)"
     t.index ["fallback_phone_line_id"], name: "index_phone_lines_on_fallback_phone_line_id"
+    t.index ["inbound_team_id"], name: "index_phone_lines_on_inbound_team_id"
     t.index ["phone"], name: "index_phone_lines_on_phone", unique: true
     t.index ["sms_gateway_id"], name: "index_phone_lines_on_sms_gateway_id"
   end
@@ -171,6 +178,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
   end
 
   add_foreign_key "contacts", "teams"
+  add_foreign_key "contacts", "users", column: "blocked_by_id"
   add_foreign_key "contacts", "users", column: "created_by_id"
   add_foreign_key "contacts", "users", column: "notes_last_editor_id"
   add_foreign_key "conversations", "contacts"
@@ -181,6 +189,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
   add_foreign_key "messages", "phone_lines"
   add_foreign_key "phone_lines", "phone_lines", column: "fallback_phone_line_id"
   add_foreign_key "phone_lines", "sms_gateways"
+  add_foreign_key "phone_lines", "teams", column: "inbound_team_id"
   add_foreign_key "teams", "phone_lines"
   add_foreign_key "templates", "users"
 end

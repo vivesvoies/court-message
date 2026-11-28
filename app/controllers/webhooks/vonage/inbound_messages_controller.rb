@@ -3,10 +3,10 @@ module Webhooks
   module Vonage
     class InboundMessagesController < BaseController
       def create
-        if InboundMessagesService.new(vonage_params).save
-          head :created
-        else
+        if InboundMessagesService.new(vonage_params).call == :invalid
           head :bad_request
+        else
+          head :created
         end
       end
 

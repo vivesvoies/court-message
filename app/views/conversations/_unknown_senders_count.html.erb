@@ -1,0 +1,6 @@
+<%# locals: (team:, count:) %>
+<%= tag.span (count > 99 ? "99+" : count.to_s),
+      id: "unknown_senders_count_#{team.id}",
+      class: "ConversationSwitcher__count",
+      hidden: count.zero?,
+      aria: { label: t("conversations.sidebar.unknown_senders_count", count:) } %>
