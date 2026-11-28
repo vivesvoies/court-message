@@ -339,12 +339,13 @@ class PushInboundTest(unittest.TestCase):
                 self.push(status_code)
 
 
-# A status report captured from the EC25's "SR" memory on 2026-11-26: message
-# reference 246 delivered to +33645505205 (TP-ST 0x00).
-REAL_STATUS_REPORT = "0693050066F0F006F60B913346555002F562116291854440621162918524400000FFFFFF"
+# A status report captured from the EC25's "SR" memory on 2026-11-26, with the
+# recipient replaced by a number from ARCEP's range for fiction: message
+# reference 246 delivered to +33639980001 (TP-ST 0x00).
+REAL_STATUS_REPORT = "0693050066F0F006F60B913336990800F162116291854440621162918524400000FFFFFF"
 
 
-def status_report(reference, status, number="33645505205"):
+def status_report(reference, status, number="33639980001"):
     """Builds a status report PDU like the one above, for another reference
     and status."""
     pdu = bytearray.fromhex(REAL_STATUS_REPORT)
@@ -375,10 +376,10 @@ class FakeStatusPort:
 class StatusReportParsingTest(unittest.TestCase):
     def test_reads_the_reference_recipient_and_status_of_a_real_report(self):
         report = gateway.parse_status_report(REAL_STATUS_REPORT)
-        self.assertEqual(report, {"reference": 246, "number": "+33645505205", "status": 0})
+        self.assertEqual(report, {"reference": 246, "number": "+33639980001", "status": 0})
 
     def test_rejects_a_pdu_that_is_not_a_status_report(self):
-        deliver = "07913396050036F0040B913346555002F50000621162918544400474747A0E"
+        deliver = "07913396050036F0040B913336990800F10000621162918544400474747A0E"
         with self.assertRaises(ValueError):
             gateway.parse_status_report(deliver)
 
@@ -452,7 +453,7 @@ class DeliveryReportTest(DaemonTestCase):
         return daemon
 
     def send(self, daemon, uuid):
-        daemon.client.claim_messages.return_value = [{"uuid": uuid, "to": "+33645505205", "content": "Bonjour"}]
+        daemon.client.claim_messages.return_value = [{"uuid": uuid, "to": "+33639980001", "content": "Bonjour"}]
         daemon.send_outbound()
         daemon.client.claim_messages.return_value = []
 
@@ -629,7 +630,7 @@ class DeliveryReportTest(DaemonTestCase):
     def test_without_a_status_port_nothing_changes(self):
         self.modem = FakeModem()
         daemon = self.build_daemon(lambda *_: self.modem)
-        daemon.client.claim_messages.return_value = [{"uuid": "u1", "to": "+33645505205", "content": "Bonjour"}]
+        daemon.client.claim_messages.return_value = [{"uuid": "u1", "to": "+33639980001", "content": "Bonjour"}]
 
         daemon.send_outbound()
         daemon.collect_reports()
