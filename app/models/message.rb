@@ -70,14 +70,17 @@ class Message < ApplicationRecord
   # Applies a status reported by the message's provider, and what it said
   # about it (`report`: the network's code, the provider's error), kept in
   # provider_info["delivery_report"] for support. The row is locked, so two
-  # callbacks racing each other cannot both read the old status. Returns
+  # callbacks racing each other cannot both read the old status: with FOR NO
+  # KEY UPDATE, which does not block the foreign key check of a conversation
+  # pointing at this message as its last one. Call it on a record without
+  # unsaved changes (the lock reloads it). Returns
   # false for a status no provider may set or a failed save; true otherwise,
   # including when a late "submitted" is ignored.
   def record_provider_status!(new_status, report: nil)
     new_status = new_status.to_s
     return false unless PROVIDER_STATUSES.include?(new_status)
 
-    with_lock do
+    with_lock("FOR NO KEY UPDATE") do
       next true if new_status == "submitted" && FINAL_STATUSES.include?(status)
 
       self.provider_info = (provider_info || {}).merge("delivery_report" => report) if report.present?
