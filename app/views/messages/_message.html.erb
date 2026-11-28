@@ -15,16 +15,23 @@
     <% if (status = message_status_label(message)) %>
       <%# A page left open switches "on its way" to "not confirmed" on time. %>
       <% switch = message.delivery_pending? && !message.delivery_unconfirmed? %>
-      <div class="Message__status">
-        <%= content_tag :span, status, class: "Message__status-label", data: (switch ? {
-              controller: "delivery-confirmation",
-              delivery_confirmation_unconfirmed_at_value: message.delivery_unconfirmed_at.iso8601,
-              delivery_confirmation_label_value: t("messages.status.unconfirmed")
-            } : {}) %>
+      <% warning = message_status_warning?(message) %>
+      <%= content_tag :div, class: "Message__status", data: (switch ? {
+            controller: "delivery-confirmation",
+            delivery_confirmation_unconfirmed_at_value: message.delivery_unconfirmed_at.iso8601,
+            delivery_confirmation_label_value: t("messages.status.unconfirmed")
+          } : {}) do %>
+        <span class="Message__status-text">
+          <% if warning || switch %>
+            <%= content_tag :i, nil, class: "Message__status-icon cm-icon-warning cm-icon--xs", aria: { hidden: true },
+                  hidden: !warning, data: (switch ? { delivery_confirmation_target: "icon" } : {}) %>
+          <% end %>
+          <%= content_tag :span, status, class: "Message__status-label", data: (switch ? { delivery_confirmation_target: "label" } : {}) %>
+        </span>
         <% if message.retryable? %>
           <%= link_to t("messages.retry"), retry_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
         <% end %>
-      </div>
+      <% end %>
     <% end %>
   </div>
 <% end %>

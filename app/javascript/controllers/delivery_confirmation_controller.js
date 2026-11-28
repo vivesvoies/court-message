@@ -5,6 +5,7 @@ import { Controller } from "@hotwired/stimulus"
 // with no news, "Envoi en cours…" becomes "Envoi non confirmé". News that
 // comes later replaces the whole message through its Turbo broadcast.
 export default class extends Controller {
+  static targets = ["label", "icon"]
   static values = { unconfirmedAt: String, label: String }
 
   connect() {
@@ -17,6 +18,7 @@ export default class extends Controller {
   }
 
   markUnconfirmed() {
-    this.element.textContent = this.labelValue
+    this.labelTarget.textContent = this.labelValue
+    this.iconTarget.hidden = false
   }
 }

@@ -45,6 +45,25 @@ class MessagesHelperTest < ActionView::TestCase
     end
   end
 
+  test "puts a warning icon before the statuses that need attention, and only those" do
+    icon = "cm-icon-warning"
+    warned = [ create(:outbound_message, status: :undeliverable), create(:outbound_message, status: :failed),
+               create(:outbound_message, status: :submitted, created_at: 1.hour.ago) ]
+    quiet = [ create(:outbound_message, status: :delivered), create(:inbound_message) ]
+
+    warned.each do |message|
+      html = render(partial: "messages/message", locals: { message: })
+      assert_match(/<i class="[^"]*#{icon}[^"]*"(?![^>]* hidden=)[^>]*>/, html, message.status)
+    end
+    quiet.each { |message| assert_not_includes render(partial: "messages/message", locals: { message: }), icon, message.status }
+  end
+
+  test "keeps the icon hidden under a message on its way, for the switch to reveal" do
+    html = render(partial: "messages/message", locals: { message: create(:outbound_message, status: :submitted) })
+
+    assert_match(/<i class="[^"]*cm-icon-warning[^"]*"[^>]* hidden="hidden"/, html)
+  end
+
   test "offers a retry under a message that was not delivered" do
     message = create(:outbound_message, status: :undeliverable)
     html = render(partial: "messages/message", locals: { message: })

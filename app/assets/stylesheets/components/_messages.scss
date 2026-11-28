@@ -102,9 +102,19 @@
   }
 }
 
-// A status reads as one unit: "Envoi non confirmé" never breaks mid-label.
-.Message__status-label {
+// A status reads as one unit, its icon included: "⚠ Envoi non confirmé"
+// never breaks apart.
+.Message__status-text {
   white-space: nowrap;
+}
+
+// Warning icon before a status that needs attention.
+.Message__status-icon {
+  margin-right: .25em;
+
+  &[hidden] {
+    display: none;
+  }
 }
 
 // "↺ Réessayer" next to "Message non distribué": a quiet link that keeps

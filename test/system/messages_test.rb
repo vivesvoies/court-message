@@ -36,8 +36,10 @@ class MessagesTest < ApplicationSystemTestCase
 
     visit team_conversation_url(@team, @conversation)
     assert_selector "##{dom_id(waiting)} .Message__status", text: "Envoi en cours…"
+    assert_no_selector "##{dom_id(waiting)} .Message__status-icon"
 
     assert_selector "##{dom_id(waiting)} .Message__status", text: "Envoi non confirmé", wait: 10
+    assert_selector "##{dom_id(waiting)} .Message__status-icon"
   end
 
   test "anchoring the message list" do
