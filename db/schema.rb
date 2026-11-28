@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_140000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -97,6 +97,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_140000) do
     t.datetime "last_modem_check_at"
     t.boolean "modem_ok"
     t.jsonb "modem_details"
+    t.boolean "loopback_enabled", default: false, null: false
+    t.string "loopback_code"
+    t.datetime "loopback_requested_at"
+    t.datetime "loopback_confirmed_at"
     t.index ["default"], name: "index_phone_lines_on_single_default", unique: true, where: "(\"default\" = true)"
     t.index ["fallback_phone_line_id"], name: "index_phone_lines_on_fallback_phone_line_id"
     t.index ["phone"], name: "index_phone_lines_on_phone", unique: true

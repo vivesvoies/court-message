@@ -33,6 +33,33 @@ class Gateway::V1::HeartbeatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "signal_percent" => 80, "drops_24h" => 6, "minutes_down_24h" => 4 }, @line.reload.modem_details)
   end
 
+  test "should ask a working modem for its daily loopback test" do
+    @line.update!(loopback_enabled: true)
+
+    travel_to Time.zone.parse("2026-11-30 11:00") do
+      post gateway_v1_heartbeat_path, params: { phone: @line.phone, modem_ok: true }, headers: auth_header
+
+      assert_response :ok
+      code = response.parsed_body["loopback"]
+      assert code.present?
+      assert_equal code, @line.reload.loopback_code
+
+      post gateway_v1_heartbeat_path, params: { phone: @line.phone, modem_ok: true }, headers: auth_header
+      assert_empty response.body, "once a day"
+    end
+  end
+
+  test "should not ask a broken modem for a loopback test" do
+    @line.update!(loopback_enabled: true)
+
+    travel_to Time.zone.parse("2026-11-30 11:00") do
+      post gateway_v1_heartbeat_path, params: { phone: @line.phone, modem_ok: false }, headers: auth_header
+    end
+
+    assert_empty response.body
+    assert_nil @line.reload.loopback_requested_at
+  end
+
   test "should record a broken modem" do
     post gateway_v1_heartbeat_path,
          params: { phone: @line.phone, modem_ok: false, details: { error: "ERR_DEVICENOTEXIST" } },

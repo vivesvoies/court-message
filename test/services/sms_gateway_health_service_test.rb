@@ -81,6 +81,23 @@ class SmsGatewayHealthServiceTest < ActiveSupport::TestCase
     assert(issues.first.message.include?("not polling"))
   end
 
+  def test_reports_a_loopback_sms_that_never_came_back
+    @line.update!(loopback_enabled: true, loopback_requested_at: 2.hours.ago)
+
+    issue = SmsGatewayHealthService.new.issues.find { |i| i.message.include?("loopback") }
+
+    assert(issue)
+    assert_equal(:error, issue.severity)
+  end
+
+  def test_gives_a_loopback_an_hour_and_forgets_it_once_back
+    @line.update!(loopback_enabled: true, loopback_requested_at: 10.minutes.ago)
+    assert_empty(SmsGatewayHealthService.new.issues)
+
+    @line.update!(loopback_requested_at: 2.hours.ago, loopback_confirmed_at: 2.hours.ago + 20.seconds)
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
   def test_reports_unclaimed_queued_messages
     create(:outbound_message, conversation: @conversation, phone_line: @line,
            outbound_uuid: SecureRandom.uuid, created_at: 20.minutes.ago)

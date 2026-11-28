@@ -11,6 +11,9 @@ class Avo::Resources::PhoneLine < Avo::BaseResource
     field :fallback_phone_line, as: :belongs_to, name: "Ligne de secours"
     field :fallback_after_minutes, as: :number, name: "Bascule auto après (minutes)",
       help: "Vide = pas de bascule automatique. Les messages en attente depuis plus longtemps partent par la ligne de secours."
+    field :loopback_enabled, as: :boolean, name: "Test aller-retour quotidien",
+      help: "La passerelle s’envoie chaque jour un SMS à elle-même (10 h – 17 h) ; une alerte Sentry part s’il ne revient pas dans l’heure."
+    field :loopback_confirmed_at, as: :date_time, name: "Dernier aller-retour réussi", readonly: true, hide_on: [ :new, :edit ]
     field :modem_ok, as: :boolean, name: "Modem OK", readonly: true, hide_on: [ :new, :edit ]
     field :last_modem_check_at, as: :date_time, name: "Dernier check modem", readonly: true, hide_on: [ :new, :edit ]
     if view.show?

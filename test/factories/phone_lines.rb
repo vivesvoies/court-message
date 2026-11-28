@@ -7,6 +7,10 @@
 #  default                :boolean          default(FALSE), not null
 #  fallback_after_minutes :integer
 #  last_modem_check_at    :datetime
+#  loopback_code          :string
+#  loopback_confirmed_at  :datetime
+#  loopback_enabled       :boolean          default(FALSE), not null
+#  loopback_requested_at  :datetime
 #  modem_details          :jsonb
 #  modem_ok               :boolean
 #  phone                  :string           not null

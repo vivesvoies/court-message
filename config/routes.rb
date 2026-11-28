@@ -56,6 +56,7 @@ Rails.application.routes.draw do
     namespace :v1 do
       post "messages/claims", to: "message_claims#create", as: :message_claims
       post "heartbeat", to: "heartbeats#create", as: :heartbeat
+      post "loopbacks", to: "loopbacks#create", as: :loopbacks
       resources :messages, only: [ :update ]
       resources :inbound_messages, only: [ :create ]
     end
