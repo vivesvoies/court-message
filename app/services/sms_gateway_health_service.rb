@@ -11,6 +11,17 @@ class SmsGatewayHealthService
   # Recent failed sends on a line above this count trigger a warning.
   FAILURE_THRESHOLD = 3
   FAILURE_WINDOW = 1.hour
+  # Messages the network (or the provider) refused within FAILURE_WINDOW:
+  # a few a day are wrong numbers or phones in trouble, a burst means the
+  # line itself is being refused (number blocked as spam, SIM suspended).
+  REFUSAL_THRESHOLD = 3
+  # A gateway message the network accepted but never reported on. Status
+  # reports normally come within seconds; the service centre may keep
+  # trying a phone that is off for about a day; the gateway stops waiting
+  # after 3 days, after which the message stays "submitted" for good.
+  REPORT_OVERDUE_AFTER = 6.hours
+  REPORT_GIVEN_UP_AFTER = 3.days
+  MISSING_REPORTS_THRESHOLD = 3
 
   Issue = Struct.new(:severity, :subject, :message) do
     def to_s
@@ -19,7 +30,8 @@ class SmsGatewayHealthService
   end
 
   def issues
-    stale_gateways + broken_modems + stuck_queues + stale_claims + failure_streaks + orphaned_lines
+    stale_gateways + broken_modems + stuck_queues + stale_claims + failure_streaks +
+      refusal_streaks + missing_reports + orphaned_lines
   end
 
   private
@@ -82,6 +94,41 @@ class SmsGatewayHealthService
       next if messages.size < FAILURE_THRESHOLD
 
       Issue.new(:warning, "line #{line.phone}", "#{messages.size} failed sends in the last #{FAILURE_WINDOW.inspect}")
+    end
+  end
+
+  # Bursts of messages the network or the provider refused, on any active
+  # line: the modem sent them fine, so failure_streaks stays silent, yet
+  # nobody receives anything. This is how a line gets blocked (Vonage,
+  # November 2026).
+  def refusal_streaks
+    per_line_issues(
+      Message.where(sender_type: "User", status: %w[rejected undeliverable expired])
+        .where(updated_at: FAILURE_WINDOW.ago..).merge(PhoneLine.active).joins(:phone_line)
+    ) do |line, messages|
+      next if messages.size < REFUSAL_THRESHOLD
+
+      codes = messages.filter_map { |message| message.provider_info&.dig("delivery_report", "code") }
+      detail = codes.tally.sort_by { |code, count| [ -count, code ] }.map { |code, count| format("0x%02X×%d", code, count) }.join(", ")
+      Issue.new(:error, "line #{line.phone}",
+        "#{messages.size} messages refused by the network in the last #{FAILURE_WINDOW.inspect}#{" (network status #{detail})" if codes.any?}")
+    end
+  end
+
+  # Gateway messages still waiting for their status report long after it
+  # should have come: reports are not getting through (modem setting lost,
+  # status port down), so delivery is unknown.
+  def missing_reports
+    per_line_issues(
+      Message.submitted_status.joins(:phone_line)
+        .where(phone_lines: { provider: "sms_gateway", active: true })
+        .where(updated_at: REPORT_GIVEN_UP_AFTER.ago..REPORT_OVERDUE_AFTER.ago)
+    ) do |line, messages|
+      next if messages.size < MISSING_REPORTS_THRESHOLD
+
+      oldest = messages.map(&:updated_at).min
+      Issue.new(:warning, "line #{line.phone}",
+        "#{messages.size} sent messages without a status report for over #{REPORT_OVERDUE_AFTER.inspect}, oldest since #{oldest.iso8601}")
     end
   end
 

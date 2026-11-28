@@ -93,11 +93,84 @@ class SmsGatewayHealthServiceTest < ActiveSupport::TestCase
     assert_empty(SmsGatewayHealthService.new.issues)
   end
 
+  def test_reports_bursts_of_messages_the_network_refused
+    [ 0x65, 0x65, 0x41 ].each { |code| sent_message(status: :undeliverable, code:) }
+
+    issue = SmsGatewayHealthService.new.issues.find { |i| i.message.include?("refused by the network") }
+
+    assert(issue, "a line whose messages all bounce must raise an alert, even though the modem sent them fine")
+    assert_equal(:error, issue.severity)
+    assert_includes(issue.subject, @line.phone)
+    assert_includes(issue.message, "3 messages")
+    assert_includes(issue.message, "0x65×2, 0x41×1")
+  end
+
+  def test_counts_every_kind_of_refusal_on_any_provider
+    vonage = create(:phone_line)
+    %i[rejected expired undeliverable].each { |status| sent_message(status:, line: vonage) }
+
+    issue = SmsGatewayHealthService.new.issues.find { |i| i.message.include?("refused by the network") }
+
+    assert(issue)
+    assert_includes(issue.subject, vonage.phone)
+    assert_not_includes(issue.message, "network status", "Vonage refusals carry no network code")
+  end
+
+  def test_ignores_a_few_refusals
+    2.times { sent_message(status: :undeliverable) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_ignores_refusals_older_than_the_window
+    3.times { sent_message(status: :undeliverable, at: 2.hours.ago) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_ignores_refusals_on_inactive_lines
+    3.times { sent_message(status: :undeliverable) }
+    @line.update!(active: false)
+
+    assert_empty(SmsGatewayHealthService.new.issues.select { |i| i.message.include?("refused") })
+  end
+
+  def test_reports_gateway_messages_that_never_got_a_status_report
+    3.times { sent_message(status: :submitted, at: 7.hours.ago) }
+
+    issue = SmsGatewayHealthService.new.issues.find { |i| i.message.include?("without a status report") }
+
+    assert(issue)
+    assert_equal(:warning, issue.severity)
+  end
+
+  def test_gives_reports_time_and_forgets_messages_the_gateway_gave_up_on
+    3.times { sent_message(status: :submitted, at: 1.hour.ago) }
+    3.times { sent_message(status: :submitted, at: 4.days.ago) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_does_not_expect_status_reports_from_other_providers
+    vonage = create(:phone_line)
+    3.times { sent_message(status: :submitted, at: 7.hours.ago, line: vonage) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
   def test_reports_orphaned_gateway_lines
     @line.update_columns(sms_gateway_id: nil)
 
     issues = SmsGatewayHealthService.new.issues
 
     assert(issues.any? { |issue| issue.message.include?("no gateway attached") })
+  end
+
+  private
+
+  def sent_message(status:, code: nil, at: 5.minutes.ago, line: @line)
+    create(:outbound_message, conversation: @conversation, phone_line: line, status:,
+           outbound_uuid: SecureRandom.uuid, claimed_at: at, updated_at: at,
+           provider_info: code ? { "delivery_report" => { "code" => code } } : nil)
   end
 end
