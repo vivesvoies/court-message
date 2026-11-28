@@ -1,5 +1,5 @@
-# This class provides access to the Vonage client.
-class VonageProvider
+# Sends SMS through Vonage's Messages API.
+class VonageProvider < Provider
   # The Vonage SDK lets transport errors through unwrapped. Reported as a
   # failed send like any API error, so callers (a user's send, the fallback
   # run) handle them instead of crashing.
@@ -12,19 +12,19 @@ class VonageProvider
     )
   end
 
-  def send(from:, to:, content:)
+  def submit(from:, to:, content:)
     message = Vonage::Messaging::Message.sms(message: content)
     response = @client.messaging.send(from:, to:, **message)
 
     if response.http_response.is_a?(Net::HTTPSuccess)
-      ProviderResult.new(success: true, message_uuid: response.message_uuid, raw: response)
+      Provider::Result.new(success: true, message_uuid: response.message_uuid, raw: response)
     else
       error = if response.http_response?
         "HTTP Status: #{response.http_response.code}, Response Body: #{response.http_response.body}."
       end
-      ProviderResult.new(success: false, error:, raw: response)
+      Provider::Result.new(success: false, error:, raw: response)
     end
   rescue Vonage::Error, *NETWORK_ERRORS => e
-    ProviderResult.new(success: false, error: "#{e.class}: #{e.message}")
+    Provider::Result.new(success: false, error: "#{e.class}: #{e.message}")
   end
 end

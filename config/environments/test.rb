@@ -61,4 +61,6 @@ Rails.application.configure do
 
   # Annotate rendered view with file names.
   # config.action_view.annotate_rendered_view_with_filenames = true
+  # No SMS leaves from tests: Vonage lines use FakeProvider (see Provider.for).
+  config.x.fake_sms_provider = true
 end

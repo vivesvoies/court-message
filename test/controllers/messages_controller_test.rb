@@ -14,9 +14,8 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     @expected_uuid = SecureRandom.uuid
 
     @provider_success = Minitest::Mock.new
-    @provider_success.expect(
-      :send,
-      ProviderResult.new(success: true, message_uuid: @expected_uuid),
+    @provider_success.expect(:submit,
+      Provider::Result.new(success: true, message_uuid: @expected_uuid),
       from: @from, to: @conversation.contact.phone, content: @message.content
     )
 
@@ -146,9 +145,8 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
   test "should create message if provider fails" do
     @provider_fail = Minitest::Mock.new
 
-    @provider_fail.expect(
-      :send,
-      ProviderResult.new(success: false, error: "HTTP Status: 503, Response Body: Service Unavailable."),
+    @provider_fail.expect(:submit,
+      Provider::Result.new(success: false, error: "HTTP Status: 503, Response Body: Service Unavailable."),
       from: @from, to: @conversation.contact.phone, content: @message.content
     )
 
@@ -231,10 +229,10 @@ class MessageRetryTest < ActionDispatch::IntegrationTest
   # one shared transaction cannot race.
   test "a second click on the same retry sends nothing more" do
     provider = Minitest::Mock.new
-    provider.expect(:send, ProviderResult.new(success: true, message_uuid: SecureRandom.uuid), from: String, to: String, content: String)
+    provider.expect(:submit, Provider::Result.new(success: true, message_uuid: SecureRandom.uuid), from: String, to: String, content: String)
     @team.update!(phone_line: create(:phone_line, provider: "vonage"))
 
-    DummyProvider.stub(:new, provider) do
+    FakeProvider.stub(:new, provider) do
       post retry_message_url(@failed), as: :turbo_stream
       post retry_message_url(@failed), as: :turbo_stream
     end

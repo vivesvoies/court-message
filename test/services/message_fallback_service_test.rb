@@ -18,7 +18,7 @@ class MessageFallbackServiceTest < ActiveSupport::TestCase
     assert(results.first.submitted)
     message.reload
     assert_equal(@fallback, message.phone_line)
-    # In test env the fallback goes through DummyProvider and is submitted.
+    # In test env the fallback goes through FakeProvider and is submitted.
     assert(message.submitted_status?)
     assert_equal(@line.phone, message.provider_info.dig("fallback", "from"))
     assert_equal(@fallback.phone, message.provider_info.dig("fallback", "to"))

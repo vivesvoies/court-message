@@ -19,9 +19,8 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   end
 
   def test_submits_message_to_service
-    @provider.expect(
-      :send,
-      ProviderResult.new(success: true, message_uuid: SecureRandom.uuid),
+    @provider.expect(:submit,
+      Provider::Result.new(success: true, message_uuid: SecureRandom.uuid),
       from: @from, to: @contact.phone, content: "Lorem Ipsum"
     )
 
@@ -34,9 +33,8 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   end
 
   def test_submits_message_to_service_unavailable
-    @provider.expect(
-      :send,
-      ProviderResult.new(success: false, error: "HTTP Status: 503, Response Body: Service Unavailable."),
+    @provider.expect(:submit,
+      Provider::Result.new(success: false, error: "HTTP Status: 503, Response Body: Service Unavailable."),
       from: @from, to: @contact.phone, content: "Lorem Ipsum"
     )
 
@@ -48,9 +46,8 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   end
 
   def test_submits_message_to_service_failure_without_error_details
-    @provider.expect(
-      :send,
-      ProviderResult.new(success: false),
+    @provider.expect(:submit,
+      Provider::Result.new(success: false),
       from: @from, to: @contact.phone, content: "Lorem Ipsum"
     )
 
@@ -62,9 +59,8 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
   end
 
   def test_queued_result_keeps_message_unsent
-    @provider.expect(
-      :send,
-      ProviderResult.new(success: true, queued: true, message_uuid: SecureRandom.uuid),
+    @provider.expect(:submit,
+      Provider::Result.new(success: true, queued: true, message_uuid: SecureRandom.uuid),
       from: @from, to: @contact.phone, content: "Lorem Ipsum"
     )
 

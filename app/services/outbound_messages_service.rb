@@ -12,13 +12,13 @@ class OutboundMessagesService
     # requests, rake tasks (fallback re-routing) and the console.
     @message.phone_line ||= PhoneLine.route_for(@message.conversation&.team)
 
-    @provider = provider || provider_for(@message.phone_line)
+    @provider = provider || Provider.for(@message.phone_line)
   end
 
   def submit!
     # TODO: Optimization / preloading?
     to = @message.conversation.contact.phone
-    result = @provider.send(from: from_number, to:, content: @message.content)
+    result = @provider.submit(from: from_number, to:, content: @message.content)
 
     # Queued messages stay "unsent" until the gateway picks them up and
     # reports back; direct API sends move straight to "submitted".
@@ -46,19 +46,5 @@ class OutboundMessagesService
 
   def from_number
     @message.phone_line&.phone || PhoneLine.legacy_number
-  end
-
-  def provider_for(phone_line)
-    if phone_line&.sms_gateway_provider?
-      SmsGatewayProvider.new
-    elsif Rails.env.test?
-      DummyProvider.new
-    else
-      vonage_provider
-    end
-  end
-
-  def vonage_provider
-    @vonage_provider ||= VonageProvider.new
   end
 end
