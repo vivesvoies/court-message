@@ -185,7 +185,7 @@ fr:
       profile: "Fiche contact"
       name_contact: "Créer le contact"
       block_number: "Bloquer le numéro"
-      block_confirm: "Bloquer ce numéro ? Ses prochains SMS seront ignorés et la conversation disparaîtra des listes. Vous pourrez le débloquer depuis la page de l’équipe."
+      block_confirm: "Bloquer ce numéro ? Ses prochains SMS seront ignorés et la conversation disparaîtra des listes. Vous pourrez le débloquer depuis la page de l’équipe."
       block_button: "Bloquer"
     unknown_sender: "Expéditeur inconnu"
     create:
@@ -220,7 +220,7 @@ fr:
     update:
       success: "Fiche mise à jour."
     edit:
-      unknown_hint: "Ce numéro vous a écrit sans être dans le répertoire. Donnez-lui un nom : sa conversation rejoindra « Toutes les conversations »."
+      unknown_hint: "Ce numéro vous a écrit sans être dans le répertoire. Donnez-lui un nom : sa conversation rejoindra « Toutes les conversations »."
     block:
       success: "Numéro bloqué. Ses prochains SMS seront ignorés."
     unblock:
