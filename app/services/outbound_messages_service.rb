@@ -40,6 +40,11 @@ class OutboundMessagesService
     # reports back; direct API sends move straight to "submitted".
     outcome = if result.success?
       result.queued? ? "unsent" : "submitted"
+    elsif result.undetermined?
+      # It may have gone out: no "failed", which would offer Réessayer. The
+      # message stays unsent without a uuid, which the Vonage callback (by
+      # reference) or the unanswered-submission alert will settle.
+      nil
     else
       "failed"
     end
@@ -48,11 +53,12 @@ class OutboundMessagesService
     # older copy must not overwrite.
     @message.with_lock("FOR NO KEY UPDATE") do
       @message.outbound_uuid = result.message_uuid if result.message_uuid
-      @message.status = outcome unless Message::FINAL_STATUSES.include?(@message.status)
+      @message.status = outcome if outcome && Message::FINAL_STATUSES.exclude?(@message.status)
       @message.save
     end
 
-    if result.success?
+    if result.success? || result.undetermined?
+      Sentry.capture_message("Provider answer lost for message #{@message.id}: #{result.error}", level: :warning) if result.undetermined?
       true
     else
       if result.error

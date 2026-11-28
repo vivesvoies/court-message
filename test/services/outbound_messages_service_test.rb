@@ -176,6 +176,18 @@ class OutboundMessagesServiceTest < ActiveSupport::TestCase
     assert_not_includes(Message.unanswered_submissions(before: 1.minute.ago), message, "a send in progress is given time")
   end
 
+  def test_a_lost_answer_is_neither_a_failure_to_retry_nor_a_send
+    provider = ProbeProvider.new(result: Provider::Result.new(success: false, undetermined: true, error: "Net::ReadTimeout"))
+
+    assert(OutboundMessagesService.new(@message, provider).submit!, "the agent is not told it failed: it may have gone out")
+
+    message = Message.find(@message.id)
+    assert(message.unsent_status?)
+    assert_nil(message.outbound_uuid)
+    assert_not(message.retryable?, "no Réessayer for a message that may have been sent")
+    assert_includes(Message.unanswered_submissions(before: 1.minute.from_now), message)
+  end
+
   def test_keeps_what_a_callback_recorded_while_the_provider_was_answering
     uuid = SecureRandom.uuid
     provider = ProbeProvider.new(result: Provider::Result.new(success: true, message_uuid: uuid)) do

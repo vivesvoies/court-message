@@ -11,6 +11,17 @@ class VonageProviderTest < ActiveSupport::TestCase
     end
   end
 
+  test "says when a network error leaves it unknown whether Vonage took the message" do
+    { Net::OpenTimeout.new => false, SocketError.new("getaddrinfo failed") => false,
+      Errno::ECONNREFUSED.new => false, OpenSSL::SSL::SSLError.new("handshake failed") => false,
+      Net::ReadTimeout.new => true, Errno::ECONNRESET.new => true, EOFError.new => true }.each do |error, undetermined|
+      result = provider_raising(error).submit(from: "+33644635900", to: "+33611111111", content: "Bonjour")
+
+      assert_not(result.success?)
+      assert_equal(undetermined, result.undetermined?, error.class.name)
+    end
+  end
+
   test "sends our reference as Vonage's client_ref" do
     sent = nil
     messaging = Object.new

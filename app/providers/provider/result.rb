@@ -4,10 +4,11 @@
 class Provider::Result
   attr_reader :message_uuid, :error, :raw
 
-  def initialize(success:, message_uuid: nil, queued: false, error: nil, raw: nil)
+  def initialize(success:, message_uuid: nil, queued: false, undetermined: false, error: nil, raw: nil)
     @success = success
     @message_uuid = message_uuid
     @queued = queued
+    @undetermined = undetermined
     @error = error
     @raw = raw
   end
@@ -21,5 +22,11 @@ class Provider::Result
   # (SMS gateways poll for their messages); it has not reached a carrier yet.
   def queued?
     @queued
+  end
+
+  # The connection broke after the request went out (a read timeout): the
+  # provider may have taken the message or not. Never to be resent blindly.
+  def undetermined?
+    @undetermined
   end
 end
