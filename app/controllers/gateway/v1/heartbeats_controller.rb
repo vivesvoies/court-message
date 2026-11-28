@@ -21,7 +21,7 @@ module Gateway
       end
 
       def details
-        params.permit(details: [ :signal_percent, :network_state, :error ])[:details]
+        params.permit(details: [ :signal_percent, :network_state, :error, :drops_24h, :minutes_down_24h ])[:details]
       end
     end
   end

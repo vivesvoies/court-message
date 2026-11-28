@@ -11,6 +11,11 @@ class SmsGatewayHealthService
   # Recent failed sends on a line above this count trigger a warning.
   FAILURE_THRESHOLD = 3
   FAILURE_WINDOW = 1.hour
+  # A modem that keeps falling off USB (24 h counts sent by the gateway):
+  # beyond this, the port, cable or power needs looking at before it costs a
+  # morning of sending.
+  MODEM_DROPS_THRESHOLD = 5
+  MODEM_MINUTES_DOWN_THRESHOLD = 15
   # Messages the network (or the provider) refused within FAILURE_WINDOW:
   # a few a day are wrong numbers or phones in trouble, a burst means the
   # line itself is being refused (number blocked as spam, SIM suspended).
@@ -33,7 +38,7 @@ class SmsGatewayHealthService
   end
 
   def issues
-    stale_gateways + broken_modems + stuck_queues + stale_claims + failure_streaks +
+    stale_gateways + broken_modems + unstable_modems + stuck_queues + stale_claims + failure_streaks +
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines
   end
 
@@ -62,6 +67,19 @@ class SmsGatewayHealthService
       elsif line.modem_check_stale?
         Issue.new(:warning, "line #{line.phone}", "no modem check received since #{line.last_modem_check_at&.iso8601 || 'ever'}")
       end
+    end
+  end
+
+  # Modems that came back, but keep dropping off: broken_modems only sees the
+  # moment of the check, these outages happen between two checks.
+  def unstable_modems
+    PhoneLine.active.where(provider: "sms_gateway").filter_map do |line|
+      drops = line.modem_details&.dig("drops_24h").to_i
+      minutes = line.modem_details&.dig("minutes_down_24h").to_i
+      next if drops < MODEM_DROPS_THRESHOLD && minutes < MODEM_MINUTES_DOWN_THRESHOLD
+
+      Issue.new(:warning, "line #{line.phone}",
+        "modem out of reach #{drops} time(s), #{minutes} minute(s) in total, over the last 24 hours")
     end
   end
 

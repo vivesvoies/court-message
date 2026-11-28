@@ -47,6 +47,30 @@ class SmsGatewayHealthServiceTest < ActiveSupport::TestCase
     assert(SmsGatewayHealthService.new.issues.any? { |issue| issue.message.include?("no modem check") })
   end
 
+  def test_warns_about_a_modem_that_keeps_dropping_off
+    @line.update!(modem_details: { "drops_24h" => 5, "minutes_down_24h" => 3 })
+
+    issue = SmsGatewayHealthService.new.issues.find { |i| i.message.include?("out of reach") }
+
+    assert(issue)
+    assert_equal(:warning, issue.severity)
+    assert_includes(issue.message, "5 time(s), 3 minute(s)")
+  end
+
+  def test_warns_about_a_modem_out_of_reach_too_long
+    @line.update!(modem_details: { "drops_24h" => 1, "minutes_down_24h" => 15 })
+
+    assert(SmsGatewayHealthService.new.issues.any? { |i| i.message.include?("out of reach") })
+  end
+
+  def test_ignores_a_few_short_drops_and_older_gateways
+    @line.update!(modem_details: { "drops_24h" => 4, "minutes_down_24h" => 14 })
+    assert_empty(SmsGatewayHealthService.new.issues)
+
+    @line.update!(modem_details: { "signal_percent" => 60 })
+    assert_empty(SmsGatewayHealthService.new.issues, "a gateway that does not report outages yet")
+  end
+
   def test_does_not_double_report_modems_when_the_gateway_is_down
     @gateway.update!(last_seen_at: 1.hour.ago)
     @line.update!(modem_ok: false)
