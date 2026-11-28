@@ -186,6 +186,7 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should handle failed outbound message submission" do
+    @message.update!(outbound_uuid: SecureRandom.uuid)
     post vonage_statuses_path, params: { message_uuid: @message.outbound_uuid, status: "failed" }
 
     assert_equal "failed", @message.reload.status

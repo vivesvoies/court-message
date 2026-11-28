@@ -92,6 +92,15 @@ class Webhooks::Vonage::StatusesControllerTest < ActionDispatch::IntegrationTest
     assert_equal vonage_uuid, @message.outbound_uuid, "adopted, so the next callbacks match directly"
   end
 
+  test "should not match a message that has no uuid yet when the callback carries none" do
+    @message.update_columns(outbound_uuid: nil, status: "unsent")
+
+    post vonage_statuses_path, params: { status: "delivered" }
+
+    assert_response :too_early
+    assert_equal "unsent", @message.reload.status
+  end
+
   test "should not move a message's uuid on the strength of its reference" do
     reference = SecureRandom.uuid
     @message.update_columns(provider_info: { "submission" => { "reference" => reference } })

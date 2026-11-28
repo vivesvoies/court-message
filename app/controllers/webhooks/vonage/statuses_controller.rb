@@ -10,7 +10,9 @@ module Webhooks
           return
         end
 
-        @message = Message.find_by(outbound_uuid: params[:message_uuid]) || unanswered_submission
+        # A callback without a uuid would otherwise match any message that has
+        # none yet (inbound ones, sends in progress).
+        @message = (Message.find_by(outbound_uuid: params[:message_uuid]) if params[:message_uuid].present?) || unanswered_submission
 
         # The callback can beat OutboundMessagesService, which saves the uuid
         # only after Vonage answered. Anything but a 2xx makes Vonage try
@@ -35,11 +37,14 @@ module Webhooks
       # Vonage uuid was saved: the reference we sent as client_ref still
       # names the attempt. Adopt the uuid, so later callbacks match directly.
       def unanswered_submission
-        message = Message.find_by_submission_reference(params[:client_ref])
-        return nil unless message && message.outbound_uuid.nil? && params[:message_uuid].present?
+        return nil if params[:message_uuid].blank?
 
-        message.update_columns(outbound_uuid: params[:message_uuid])
-        message
+        message = Message.find_by_submission_reference(params[:client_ref])
+        return nil unless message
+
+        # Compare-and-set: only a message that still has no uuid adopts this one.
+        adopted = Message.where(id: message.id, outbound_uuid: nil).update_all(outbound_uuid: params[:message_uuid]) == 1
+        message.reload if adopted
       end
 
       # Why the provider gave up on the message, and the network it was handed
