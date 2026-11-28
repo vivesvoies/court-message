@@ -113,6 +113,24 @@ def parse_status_report(pdu_hex):
     return {"reference": reference, "number": number, "status": status}
 
 
+def national_number(number):
+    """The part of a phone number that names the line whatever its format
+    ("+33639980001", "33639980001", "0639980001" all give "639980001"): its
+    last 9 digits, the national number in France. None when it has no digits
+    (missing, or an alphanumeric sender). A full parser (libphonenumber)
+    would also tell countries apart, but is not worth a dependency here."""
+    digits = "".join(char for char in number or "" if char.isdigit())
+    return digits[-9:] or None
+
+
+def same_recipient(a, b):
+    """Whether two phone numbers name the same line. True when either is
+    unknown, so that a missing number never blocks a match on the reference
+    alone."""
+    a, b = national_number(a), national_number(b)
+    return a is None or b is None or a == b
+
+
 def delivery_outcome(status):
     """The app status for a status report's TP-ST value, or None while the
     service centre is still trying (a final report follows)."""
@@ -429,7 +447,9 @@ class Journal:
         data = self._load()
         self.sent = dict(data.get("sent", {}))
         # Messages waiting for status reports: uuid -> {"refs": [...],
-        # "at": ISO time sent, "results": {ref: outcome}}.
+        # "to": recipient, "at": ISO time sent, "results": {ref: outcome},
+        # "codes": {ref: network status}}. Entries written by older
+        # versions lack "to" and "codes".
         self.awaiting = dict(data.get("awaiting", {}))
 
     def _load(self):
@@ -477,25 +497,32 @@ class Journal:
         """Returns a snapshot list of (uuid, entry) still awaiting ack."""
         return list(self.sent.items())
 
-    def await_reports(self, uuid, references):
+    def await_reports(self, uuid, references, to=None):
         # Re-inserted at the end: entries stay in the order they were sent.
         self.awaiting.pop(uuid, None)
         self.awaiting[uuid] = {
             "refs": [str(reference) for reference in references],
+            "to": to,
             "at": datetime.now(timezone.utc).isoformat(),
             "results": {},
         }
         self._save()
 
-    def record_report(self, reference, outcome, code=None):
+    def record_report(self, reference, outcome, code=None, number=None):
         """Files a final outcome (and the network's code behind it) under the
-        latest message sent with this reference (references wrap after 256
-        parts). Returns its uuid, or None when nobody waits for it."""
+        latest message sent with this reference to this recipient. References
+        are one byte and wrap after 256 parts, so a report that comes back
+        days late (the service centre kept trying a phone that was off) can
+        carry the reference of a newer message: the recipient's number keeps
+        it from landing there. Returns its uuid, or None when nobody waits
+        for it."""
         reference = str(reference)
         candidates = [
             uuid
             for uuid, entry in self.awaiting.items()
-            if reference in entry["refs"] and reference not in entry["results"]
+            if reference in entry["refs"]
+            and reference not in entry["results"]
+            and same_recipient(entry.get("to"), number)
         ]
         if not candidates:
             return None
@@ -689,7 +716,7 @@ class Daemon:
                 break
             self.journal.record(uuid, status)
             if self.status_port is not None:
-                self.journal.await_reports(uuid, references)
+                self.journal.await_reports(uuid, references, to)
             self._ack(uuid, status)
             sd_notify("WATCHDOG=1")
             # SIM modems are slow; pace outbound traffic.
@@ -739,12 +766,16 @@ class Daemon:
                 report["status"],
             )
             return True
-        uuid = self.journal.record_report(report["reference"], outcome, report["status"])
+        uuid = self.journal.record_report(
+            report["reference"], outcome, report["status"], number=report["number"]
+        )
         if uuid is None:
             log.info(
-                "status report for reference %s (%s) matches no message waiting for one",
+                "status report for reference %s to %s (%s, network status %#04x) matches no message waiting for one",
                 report["reference"],
+                report["number"],
                 outcome,
+                report["status"],
             )
         return True
 

@@ -345,15 +345,20 @@ class PushInboundTest(unittest.TestCase):
 REAL_STATUS_REPORT = "0693050066F0F006F60B913336990800F162116291854440621162918524400000FFFFFF"
 
 
-def status_report(reference, status, number="33639980001"):
-    """Builds a status report PDU like the one above, for another reference
-    and status."""
+def status_report(reference, status, number="+33639980001"):
+    """Builds a status report PDU like the one above, for another reference,
+    status and recipient ("+…" international, otherwise national)."""
     pdu = bytearray.fromhex(REAL_STATUS_REPORT)
     smsc = pdu[0] + 1
-    pdu[smsc + 1] = reference
-    address_octets = (pdu[smsc + 2] + 1) // 2
-    pdu[smsc + 4 + address_octets + 14] = status
-    return pdu.hex().upper()
+    old_octets = (pdu[smsc + 2] + 1) // 2
+    head, tail = pdu[: smsc + 2], pdu[smsc + 4 + old_octets :]
+    head[smsc + 1] = reference
+    digits = number.lstrip("+")
+    address_type = 0x91 if number.startswith("+") else 0xA1
+    padded = digits + ("F" if len(digits) % 2 else "")
+    semi_octets = bytes.fromhex("".join(padded[k + 1] + padded[k] for k in range(0, len(padded), 2)))
+    tail[14] = status  # after the service centre time stamp and discharge time
+    return (head + bytes([len(digits), address_type]) + semi_octets + tail).hex().upper()
 
 
 class FakeStatusPort:
@@ -377,6 +382,33 @@ class StatusReportParsingTest(unittest.TestCase):
     def test_reads_the_reference_recipient_and_status_of_a_real_report(self):
         report = gateway.parse_status_report(REAL_STATUS_REPORT)
         self.assertEqual(report, {"reference": 246, "number": "+33639980001", "status": 0})
+
+    def test_the_test_helper_builds_reports_the_parser_reads_back(self):
+        self.assertEqual(status_report(246, 0x00), REAL_STATUS_REPORT)
+        self.assertEqual(
+            gateway.parse_status_report(status_report(7, 0x65, "+33612345678")),
+            {"reference": 7, "number": "+33612345678", "status": 0x65},
+        )
+        self.assertEqual(
+            gateway.parse_status_report(status_report(8, 0x41, "0612345678")),
+            {"reference": 8, "number": "0612345678", "status": 0x41},
+        )
+
+    def test_reduces_a_number_to_its_national_part_whatever_its_format(self):
+        national = gateway.national_number
+        for written in ("+33639980001", "33639980001", "0033639980001", "0639980001", "06 39 98 00 01"):
+            self.assertEqual(national(written), "639980001", written)
+        self.assertEqual(national("+262692123456"), "692123456", "an overseas number")
+        self.assertIsNone(national(None))
+        self.assertIsNone(national(""))
+        self.assertIsNone(national("FreeMobile"), "an alphanumeric sender")
+
+    def test_compares_recipients_whatever_their_format(self):
+        same = gateway.same_recipient
+        self.assertTrue(same("+33639980001", "0639980001"))
+        self.assertFalse(same("+33639980001", "+33639980002"))
+        self.assertTrue(same(None, "+33639980001"), "journal entries from before numbers were kept")
+        self.assertTrue(same("+33639980001", ""), "a report without a recipient")
 
     def test_rejects_a_pdu_that_is_not_a_status_report(self):
         deliver = "07913396050036F0040B913336990800F10000621162918544400474747A0E"
@@ -452,8 +484,8 @@ class DeliveryReportTest(DaemonTestCase):
         daemon.client.claim_messages.return_value = []
         return daemon
 
-    def send(self, daemon, uuid):
-        daemon.client.claim_messages.return_value = [{"uuid": uuid, "to": "+33639980001", "content": "Bonjour"}]
+    def send(self, daemon, uuid, to="+33639980001"):
+        daemon.client.claim_messages.return_value = [{"uuid": uuid, "to": to, "content": "Bonjour"}]
         daemon.send_outbound()
         daemon.client.claim_messages.return_value = []
 
@@ -533,6 +565,65 @@ class DeliveryReportTest(DaemonTestCase):
         daemon.collect_reports()
 
         daemon.client.report_status.assert_called_once_with("new", "delivered", code=0)
+
+    def test_a_late_report_for_another_recipient_does_not_land_on_a_newer_message(self):
+        # References wrapped: "old" went to a phone that was off, "new" was
+        # sent later with the same reference to someone else, and the
+        # service centre's final word on "old" arrives only now.
+        daemon = self.build()
+        self.modem.send = lambda *_args, **_kwargs: [7]
+        self.send(daemon, "old", to="+33611111111")
+        self.send(daemon, "new", to="+33622222222")
+        daemon.client.report_status.reset_mock()
+        self.port.reports.append(status_report(7, 0x46, "+33611111111"))
+
+        daemon.collect_reports()
+
+        daemon.client.report_status.assert_called_once_with("old", "expired", code=0x46)
+        self.assertEqual(list(daemon.journal.awaiting), ["new"], "new still waits for its own report")
+
+    def test_a_report_whose_waiting_message_was_given_up_is_not_misfiled(self):
+        daemon = self.build()
+        self.modem.send = lambda *_args, **_kwargs: [7]
+        self.send(daemon, "new", to="+33622222222")
+        daemon.client.report_status.reset_mock()
+        self.port.reports.append(status_report(7, 0x00, "+33611111111"))
+
+        with self.assertLogs("cm-sms-gateway", level="INFO") as logs:
+            daemon.collect_reports()
+
+        daemon.client.report_status.assert_not_called()
+        self.assertEqual(self.port.reports, [], "it still leaves the modem's 5-slot memory")
+        self.assertIn("new", daemon.journal.awaiting)
+        self.assertIn("reference 7 to +33611111111 (delivered, network status 0x00) matches no message", "\n".join(logs.output))
+
+    def test_matches_a_report_that_gives_the_recipient_in_national_format(self):
+        daemon = self.build()
+        self.send(daemon, "u1", to="+33639980001")
+        daemon.client.report_status.reset_mock()
+        self.port.reports.append(status_report(1, 0x00, "0639980001"))
+
+        daemon.collect_reports()
+
+        daemon.client.report_status.assert_called_once_with("u1", "delivered", code=0)
+
+    def test_still_matches_messages_journaled_before_recipients_were_kept(self):
+        daemon = self.build()
+        daemon.journal.awaiting["old"] = {"refs": ["5"], "at": "2099-01-01T00:00:00+00:00", "results": {}}
+        self.port.reports.append(status_report(5, 0x00, "+33611111111"))
+
+        daemon.collect_reports()
+
+        daemon.client.report_status.assert_called_once_with("old", "delivered", code=0)
+
+    def test_keeps_the_recipient_with_the_message_across_a_restart(self):
+        daemon = self.build()
+        self.send(daemon, "u1", to="+33611111111")
+        restarted = self.build([status_report(1, 0x46, "+33622222222"), status_report(1, 0x00, "+33611111111")])
+
+        restarted.collect_reports()
+
+        restarted.client.report_status.assert_called_once_with("u1", "delivered", code=0)
 
     def test_holds_the_outcome_back_until_submitted_is_acknowledged(self):
         daemon = self.build()
