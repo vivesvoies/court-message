@@ -22,6 +22,9 @@ class SmsGatewayHealthService
   REPORT_OVERDUE_AFTER = 6.hours
   REPORT_GIVEN_UP_AFTER = 3.days
   MISSING_REPORTS_THRESHOLD = 3
+  # A provider answers within seconds: a message whose attempt was saved
+  # this long ago without an answer was lost mid-send.
+  SUBMISSION_ANSWER_TIMEOUT = 10.minutes
 
   Issue = Struct.new(:severity, :subject, :message) do
     def to_s
@@ -31,7 +34,7 @@ class SmsGatewayHealthService
 
   def issues
     stale_gateways + broken_modems + stuck_queues + stale_claims + failure_streaks +
-      refusal_streaks + missing_reports + orphaned_lines
+      refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines
   end
 
   private
@@ -129,6 +132,15 @@ class SmsGatewayHealthService
       oldest = messages.map(&:updated_at).min
       Issue.new(:warning, "line #{line.phone}",
         "#{messages.size} sent messages without a status report for over #{REPORT_OVERDUE_AFTER.inspect}, oldest since #{oldest.iso8601}")
+    end
+  end
+
+  # Messages handed to a provider whose answer was never saved (the app died
+  # mid-send). They may have gone out: never resent automatically.
+  def unanswered_submissions
+    per_line_issues(Message.unanswered_submissions(before: SUBMISSION_ANSWER_TIMEOUT.ago)) do |line, messages|
+      Issue.new(:error, "line #{line.phone}",
+        "#{messages.size} message(s) handed to the provider without its answer being saved: they may have gone out, check before resending")
     end
   end
 

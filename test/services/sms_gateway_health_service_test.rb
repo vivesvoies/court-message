@@ -158,6 +158,19 @@ class SmsGatewayHealthServiceTest < ActiveSupport::TestCase
     assert_empty(SmsGatewayHealthService.new.issues)
   end
 
+  def test_reports_messages_handed_to_a_provider_without_an_answer
+    lost = create(:outbound_message, conversation: @conversation, phone_line: @line, status: :unsent, outbound_uuid: nil,
+                  provider_info: { "submission" => { "reference" => SecureRandom.uuid, "at" => 20.minutes.ago.utc.iso8601 } })
+
+    issue = SmsGatewayHealthService.new.issues.find { |i| i.message.include?("without its answer being saved") }
+
+    assert(issue)
+    assert_equal(:error, issue.severity)
+    assert_includes(issue.message, "1 message(s)")
+    lost.update_columns(provider_info: { "submission" => { "at" => 1.minute.ago.utc.iso8601 } })
+    assert_empty(SmsGatewayHealthService.new.issues, "a send in progress is not an alert")
+  end
+
   def test_reports_orphaned_gateway_lines
     @line.update_columns(sms_gateway_id: nil)
 
