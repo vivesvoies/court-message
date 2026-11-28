@@ -24,6 +24,15 @@ class Gateway::V1::HeartbeatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal(80, @line.modem_details["signal_percent"].to_i)
   end
 
+  test "should record the modem's outages over the last day" do
+    post gateway_v1_heartbeat_path,
+         params: { phone: @line.phone, modem_ok: true, details: { signal_percent: 80, drops_24h: 6, minutes_down_24h: 4 } },
+         headers: auth_header, as: :json
+
+    assert_response :ok
+    assert_equal({ "signal_percent" => 80, "drops_24h" => 6, "minutes_down_24h" => 4 }, @line.reload.modem_details)
+  end
+
   test "should record a broken modem" do
     post gateway_v1_heartbeat_path,
          params: { phone: @line.phone, modem_ok: false, details: { error: "ERR_DEVICENOTEXIST" } },
