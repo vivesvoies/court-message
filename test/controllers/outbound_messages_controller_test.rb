@@ -36,6 +36,15 @@ class OutboundMessagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
   end
 
+  test "should keep a delivered message delivered when Vonage's submitted arrives late" do
+    @message.update!(status: :delivered)
+
+    post outbound_messages_path, params: { message_uuid: @message.outbound_uuid, status: "submitted" }
+
+    assert_response :ok
+    assert_equal "delivered", @message.reload.status
+  end
+
   test "should refuse unknown statuses" do
     post outbound_messages_path, params: { message_uuid: @message.outbound_uuid, status: "bogus" }
 

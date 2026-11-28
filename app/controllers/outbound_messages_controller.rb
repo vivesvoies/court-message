@@ -9,13 +9,10 @@ class OutboundMessagesController < ApplicationController
 
   wrap_parameters false
 
-  # Statuses the provider is allowed to set through this webhook. Internal
-  # statuses (inbound, unsent, deleted) must never come from a callback.
-  PROVIDER_STATUSES = %w[submitted delivered rejected undeliverable expired failed].freeze
-
   def create
     status = params[:status].to_s
-    unless PROVIDER_STATUSES.include?(status)
+    # Internal statuses (inbound, unsent, deleted) never come from a callback.
+    unless Message::PROVIDER_STATUSES.include?(status)
       head :unprocessable_entity
       return
     end
@@ -29,12 +26,11 @@ class OutboundMessagesController < ApplicationController
       return
     end
 
-    @message.status = status
-
-    if @message.save
+    if @message.record_provider_status!(status)
       head :ok
     else
       head :bad_request
     end
   end
+
 end

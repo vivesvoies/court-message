@@ -56,8 +56,34 @@ class Message < ApplicationRecord
   # network gave up on it.
   UNDELIVERED_STATUSES = %w[failed rejected undeliverable expired].freeze
 
+  # Statuses a provider (Vonage or one of our gateways) may report. The
+  # others (inbound, unsent, deleted) are ours alone.
+  PROVIDER_STATUSES = %w[submitted delivered failed rejected undeliverable expired].freeze
+  # What the network said about delivery: a later "submitted" (a gateway's
+  # retried ack, a webhook arriving out of order) must never undo it.
+  FINAL_STATUSES = %w[delivered rejected undeliverable expired].freeze
+
   def retryable?
     UNDELIVERED_STATUSES.include?(status)
+  end
+
+  # Applies a status reported by the message's provider, and what it said
+  # about it (`report`: the network's code, the provider's error), kept in
+  # provider_info["delivery_report"] for support. The row is locked, so two
+  # callbacks racing each other cannot both read the old status. Returns
+  # false for a status no provider may set or a failed save; true otherwise,
+  # including when a late "submitted" is ignored.
+  def record_provider_status!(new_status, report: nil)
+    new_status = new_status.to_s
+    return false unless PROVIDER_STATUSES.include?(new_status)
+
+    with_lock do
+      next true if new_status == "submitted" && FINAL_STATUSES.include?(status)
+
+      self.provider_info = (provider_info || {}).merge("delivery_report" => report) if report.present?
+      self.status = new_status
+      save
+    end
   end
 
   # Readies an undelivered message to go out again, as itself (no duplicate
