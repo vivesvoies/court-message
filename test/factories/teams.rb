@@ -4,6 +4,7 @@
 #
 #  id            :bigint           not null, primary key
 #  address       :text
+#  archived_at   :datetime
 #  desc          :text
 #  name          :text             not null
 #  slug          :text             not null

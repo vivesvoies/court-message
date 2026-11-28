@@ -67,6 +67,30 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "should not create message in an archived team" do
+    @team.archive!
+    provider = Minitest::Mock.new # any call to it would fail the test
+
+    OutboundMessagesService.stub(:new, OutboundMessagesService.new(@message, provider)) do
+      assert_no_difference("Message.count") do
+        post messages_url, params: { message: { conversation_id: @conversation.id, content: "Hello" } }
+      end
+    end
+
+    assert_response :forbidden
+    provider.verify
+  end
+
+  test "should not retry a message in an archived team" do
+    @message.update!(status: :undeliverable)
+    @team.archive!
+
+    post retry_message_url(@message)
+
+    assert_response :forbidden
+    assert_equal "undeliverable", @message.reload.status
+  end
+
   test "should not create message with blank content" do
     assert_no_difference("Message.count") do
       post messages_url, params: { message: { conversation_id: @conversation.id, content: "" } }

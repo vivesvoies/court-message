@@ -14,6 +14,8 @@ class Avo::Resources::Team < Avo::BaseResource
     field :created_at,
       as: :date,
       format: "yyyy-LL-dd"
+    field :archived_at, as: :date_time, name: "Archivée le", readonly: true,
+      help: "Vide = équipe active. Utiliser les actions « Archiver » / « Désarchiver »."
     field "Total Messages Sent", as: :number do
       record.conversations.joins(:messages).count
     rescue
@@ -38,5 +40,10 @@ class Avo::Resources::Team < Avo::BaseResource
       field :contacts, as: :has_many, visible: -> { resource.record.contacts.any? }
       field :conversations, as: :has_many, through: :contacts, visible: -> { resource.record.contacts.any? }
     end
+  end
+
+  def actions
+    action Avo::Actions::ArchiveTeam
+    action Avo::Actions::UnarchiveTeam
   end
 end
