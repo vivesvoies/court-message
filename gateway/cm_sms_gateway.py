@@ -63,6 +63,10 @@ HEALTHCHECK_INTERVAL = 60
 # Past this, nobody waits for them anymore.
 REPORT_WAIT = timedelta(days=3)
 
+# The SMS the gateway sends to its own line when the app asks for a loopback
+# test (see Daemon.send_loopback), followed by the app's single-use code.
+LOOPBACK_PREFIX = "CM loopback "
+
 # gammu GetNetworkInfo() states in which the modem can send SMS.
 REGISTERED_STATES = {"HomeNetwork", "RoamingNetwork"}
 
@@ -321,6 +325,8 @@ class AppClient:
         return False
 
     def report_heartbeat(self, modem_ok, details):
+        """Returns the loopback code the app asks to send to this line, if any
+        (see Daemon.send_loopback)."""
         response = self.session.post(
             f"{self.base_url}/gateway/v1/heartbeat",
             json={
@@ -334,8 +340,27 @@ class AppClient:
             log.warning(
                 "app does not recognize phone %s for heartbeat", self.line_phone
             )
-            return
+            return None
         response.raise_for_status()
+        if not response.headers.get("Content-Type", "").startswith("application/json"):
+            return None
+        code = response.json().get("loopback")
+        return code if isinstance(code, str) and code else None
+
+    def report_loopback(self, code):
+        """Tells the app its loopback SMS came back. True when the SMS can
+        leave the SIM: confirmed, or refused for good (an old or unknown
+        code). Raises when it must stay and be reported again."""
+        response = self.session.post(
+            f"{self.base_url}/gateway/v1/loopbacks",
+            json={"phone": self.line_phone, "code": code},
+            timeout=self.timeout,
+        )
+        if response.status_code in (404, 422):
+            log.warning("app refused loopback code %s (HTTP %s)", code, response.status_code)
+            return True
+        response.raise_for_status()
+        return True
 
 
 class Modem:
@@ -617,6 +642,8 @@ class Daemon:
         status_port = modem.get("status_port", fallback=None)
         self.status_port = StatusPort(status_port) if status_port else None
         self.outages = ModemOutages()
+        # Code of a loopback test the app asked for, until it is sent.
+        self.loopback_code = None
         self.modem = self._ensure_modem()
         self.running = True
 
@@ -754,6 +781,23 @@ class Daemon:
             sd_notify("WATCHDOG=1")
             # SIM modems are slow; pace outbound traffic.
             time.sleep(self.send_pause)
+        self.send_loopback()
+
+    def send_loopback(self):
+        """Sends the loopback SMS the app asked for to this gateway's own
+        line. When it comes back, deliver_inbound reports it: the whole
+        chain worked (app, modem, network, and back). Sent once, whatever
+        happens: if it never comes back, the app raises the alert."""
+        if self.loopback_code is None or self.modem is None:
+            # Kept for the next cycle when the modem just went away.
+            return
+        code, self.loopback_code = self.loopback_code, None
+        try:
+            self.modem.send(self.client.line_phone, LOOPBACK_PREFIX + code)
+        except gammu.GSMError as error:
+            log.error("could not send loopback SMS %s: %s", code, error)
+            return
+        log.info("sent loopback SMS %s", code)
 
     def collect_reports(self):
         """Files the status reports the network sent back, then tells the
@@ -845,6 +889,16 @@ class Daemon:
                 )
                 self.modem.delete(linked_message)
                 continue
+            if self._is_loopback(sender, text):
+                code = text.strip()[len(LOOPBACK_PREFIX):].strip()
+                try:
+                    self.client.report_loopback(code)
+                except requests.RequestException as error:
+                    log.error("failed to report loopback SMS %s, will retry: %s", code, error)
+                    continue
+                log.info("loopback SMS %s came back", code)
+                self.modem.delete(linked_message)
+                continue
             modem_message_id = hashlib.sha256(
                 f"{sender}|{received_at}|{text}".encode()
             ).hexdigest()[:32]
@@ -860,6 +914,9 @@ class Daemon:
                 continue
             if delivered:
                 self.modem.delete(linked_message)
+
+    def _is_loopback(self, sender, text):
+        return text.strip().startswith(LOOPBACK_PREFIX) and same_recipient(sender, self.client.line_phone)
 
     def _waiting_for_parts(self, linked_message):
         """True while a long SMS misses parts: they can arrive seconds apart,
@@ -910,9 +967,14 @@ class Daemon:
             details["error"] = self.last_error or "modem not initialized"
         details.update(self.outages.summary())
         try:
-            self.client.report_heartbeat(modem_ok, details)
+            code = self.client.report_heartbeat(modem_ok, details)
         except requests.RequestException as error:
             log.warning("failed to send heartbeat: %s", error)
+            return
+        # A real code only: the app may answer with no body at all.
+        if isinstance(code, str) and code:
+            log.info("app asked for loopback test %s", code)
+            self.loopback_code = code
 
     def _ping_healthcheck(self):
         """Optional external dead-man's switch (e.g. healthchecks.io)."""
