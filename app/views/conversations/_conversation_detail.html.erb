@@ -18,7 +18,8 @@
         <%= link_to t(".name_contact"), edit_team_contact_path(@team, conversation.contact),
               class: "cm-btn cm-btn--sm cm-btn--primary", data: { turbo_frame: "_top" } %>
         <%= button_to t(".block_number"), block_team_contact_path(@team, conversation.contact), method: :post,
-              class: "cm-btn cm-btn--sm cm-btn--secondary", form: { data: { turbo_confirm: t(".block_confirm"), turbo_frame: "_top" } } %>
+              class: "cm-btn cm-btn--sm cm-btn--secondary", form: { data: { turbo_confirm: t(:confirm), confirm_details: t(".block_confirm"),
+                                confirm_button: t(".block_button"), turbo_frame: "_top" } } %>
       </div>
     <% end %>
   </header>
