@@ -1,5 +1,5 @@
 <%# locals: (team:, count:) %>
-<%= tag.span (count > 99 ? "99+" : count.to_s),
+<%= tag.span (count > 9 ? "9+" : count.to_s),
       id: "unknown_senders_count_#{team.id}",
       class: "ConversationSwitcher__count",
       hidden: count.zero?,

@@ -265,21 +265,22 @@
   margin-top: -1px;
 }
 
-// Inline: after the icon, or after the label on the open tab. Round from
-// one to two digits, a pill for "99+".
+// Inline: after the icon, or after the label on the open tab. Always a
+// circle: up to 9, then "9+" (the exact count is read out to screen readers).
 .ConversationSwitcher__count {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5em;
-  height: 1.5em;
-  padding: 0 .35em;
-  border-radius: .75em;
+  flex-shrink: 0;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
   // The same color as the unread dot: something waits for the team.
   background: var(--notif-conversation-unread);
   color: var(--color-white);
   font-size: .7rem;
   font-weight: bold;
   line-height: 1;
+  letter-spacing: -.05em;
 
   &[hidden] {
     display: none;
@@ -292,35 +293,32 @@
 }
 
 /// "Expéditeur inconnu", next to a number nobody named yet.
-// Above the message box, as long as the sender has no name.
+// Above the message box, as long as the sender has no name: what is going
+// on on one line, the two ways out on the next.
 .ConversationDetail__unknown-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .5rem;
-  width: fit-content;
-  max-width: 100%;
-  box-sizing: border-box;
-  margin: 0 auto 1rem;
-  padding: .35rem .35rem .35rem 1rem;
+  margin: 0 0 1rem;
+  padding: .75rem 1rem;
   border: 1px solid var(--color-peach-intense);
-  border-radius: 999px;
+  border-radius: 1rem;
   background: var(--color-white);
 
   form {
     display: contents;
   }
 
-  // The buttons keep their line; the text wraps when the column is narrow.
   .cm-btn {
-    flex-shrink: 0;
     white-space: nowrap;
   }
 }
 
 .ConversationDetail__unknown-text {
-  min-width: 0;
+  flex-basis: 100%;
+  margin: 0;
   font-size: .85rem;
-  line-height: 1.2;
 }
 
 /// Team page: numbers the team blocked.
@@ -351,5 +349,10 @@
   small {
     display: block;
     color: var(--color-mouse);
+  }
+
+  // The number and its date wrap, never the button.
+  .cm-btn {
+    white-space: nowrap;
   }
 }

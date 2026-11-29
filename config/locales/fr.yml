@@ -184,7 +184,7 @@ fr:
     conversation_detail:
       profile: "Fiche contact"
       name_contact: "Créer le contact"
-      unknown_text: "Pas dans le répertoire"
+      unknown_text: "Ce numéro n’est associé à personne dans le répertoire."
       block_number: "Ignorer ce numéro"
       block_confirm: "Ignorer ce numéro ? Ses prochains SMS n’arriveront plus et la conversation disparaîtra des listes. Vous pourrez revenir sur ce choix depuis la page de l’équipe."
       block_button: "Ignorer"
