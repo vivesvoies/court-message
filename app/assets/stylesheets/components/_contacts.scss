@@ -89,3 +89,11 @@
   width: 100%;
   font: var(--font-medium);
 }
+// A number that cannot change reads as text, not as a field.
+.ContactForm .cm-input[readonly] {
+  padding-inline: 0;
+  border-color: transparent;
+  background: transparent;
+  font-weight: bold;
+  cursor: default;
+}

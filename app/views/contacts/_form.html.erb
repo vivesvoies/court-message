@@ -14,7 +14,12 @@
     <div class="cm-fieldset__element cm-input-group">
       <%= form.label :phone, t(:phone), class: "Contact__label-phone cm-label" %>
       <p><%= t(".format") if contact.new_record? %></p>
-      <%= form.text_field :phone, class: "cm-input" %>
+      <%# An unknown sender's number is the one that wrote in: naming them must not change it. %>
+      <% if contact.unidentified? %>
+        <%= form.text_field :phone, class: "cm-input", readonly: true, value: contact.phone.phony_formatted(format: :national, spaces: " ") %>
+      <% else %>
+        <%= form.text_field :phone, class: "cm-input" %>
+      <% end %>
     </div>
     
     <div class="cm-fieldset__element cm-input-group">
