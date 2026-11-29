@@ -22,9 +22,10 @@
       <% if conversation.contact.unidentified? %>
         <%# Naming comes first: until then, the team does not know who this is. %>
         <div class="ConversationDetail__unknown-actions">
-          <span class="ConversationDetail__unknown-text"><%= t(".unknown_text") %></span>
+          <p class="ConversationDetail__unknown-text"><%= t(".unknown_text") %></p>
           <%= link_to t(".name_contact"), edit_team_contact_path(@team, conversation.contact),
-                class: "cm-btn cm-btn--sm cm-btn--primary", data: { turbo_frame: "_top" } %>
+                class: "cm-btn cm-btn--sm cm-btn--primary",
+                data: { turbo_frame: :primary, turbo_action: :advance, action: "viewer#showContacts" } %>
           <%= button_to t(".block_number"), block_team_contact_path(@team, conversation.contact), method: :post,
                 class: "cm-btn cm-btn--sm cm-btn--secondary", form: { data: { turbo_confirm: t(:confirm), confirm_details: t(".block_confirm"),
                                   confirm_button: t(".block_button"), turbo_frame: "_top" } } %>
