@@ -1,5 +1,5 @@
 class Avo::Actions::UnblockContact < Avo::BaseAction
-  self.name = "Débloquer le numéro"
+  self.name = "Ne plus ignorer ce numéro"
   self.message = "Ses SMS arriveront de nouveau dans sa conversation."
 
   def handle(**args)
