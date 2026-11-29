@@ -104,5 +104,6 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "input[name='contact[name]'][autofocus]"
     assert_select ".ContactEdit__unknown-hint"
+    assert_select "button", text: "Supprimer le contact", count: 0
   end
 end
