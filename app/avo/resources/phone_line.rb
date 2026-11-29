@@ -8,7 +8,7 @@ class Avo::Resources::PhoneLine < Avo::BaseResource
     field :active, as: :boolean, name: "Active"
     field :default, as: :boolean
     field :sms_gateway, as: :belongs_to
-    field :inbound_team, as: :belongs_to, name: "Équipe de réception",
+    field :inbound_team, as: :belongs_to, name: "Équipe de réception principale",
       help: "Reçoit les SMS des numéros qu’aucune équipe ne connaît. Vide : ils sont envoyés par e-mail aux super admins."
     field :fallback_phone_line, as: :belongs_to, name: "Ligne de secours"
     field :fallback_after_minutes, as: :number, name: "Bascule auto après (minutes)",
