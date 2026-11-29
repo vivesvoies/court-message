@@ -10,18 +10,7 @@
     <h2 class="ConversationDetail__title">
       <span class="ConversationDetail__title-prefix"><%= t(:to) %></span>
       <%= conversation.title %>
-      <%= render "conversations/unknown_sender_badge" if conversation.contact.unidentified? %>
     </h2>
-    <% if conversation.contact.unidentified? %>
-      <%# Naming comes first: until then, the team does not know who this is. %>
-      <div class="ConversationDetail__unknown-actions">
-        <%= link_to t(".name_contact"), edit_team_contact_path(@team, conversation.contact),
-              class: "cm-btn cm-btn--sm cm-btn--primary", data: { turbo_frame: "_top" } %>
-        <%= button_to t(".block_number"), block_team_contact_path(@team, conversation.contact), method: :post,
-              class: "cm-btn cm-btn--sm cm-btn--secondary", form: { data: { turbo_confirm: t(:confirm), confirm_details: t(".block_confirm"),
-                                confirm_button: t(".block_button"), turbo_frame: "_top" } } %>
-      </div>
-    <% end %>
   </header>
 
   <div class="ConversationDetail__scroller">
@@ -30,6 +19,17 @@
     </ol>
     
     <footer class="ConversationDetail__footer">
+      <% if conversation.contact.unidentified? %>
+        <%# Naming comes first: until then, the team does not know who this is. %>
+        <div class="ConversationDetail__unknown-actions">
+          <span class="ConversationDetail__unknown-text"><%= t(".unknown_text") %></span>
+          <%= link_to t(".name_contact"), edit_team_contact_path(@team, conversation.contact),
+                class: "cm-btn cm-btn--sm cm-btn--primary", data: { turbo_frame: "_top" } %>
+          <%= button_to t(".block_number"), block_team_contact_path(@team, conversation.contact), method: :post,
+                class: "cm-btn cm-btn--sm cm-btn--secondary", form: { data: { turbo_confirm: t(:confirm), confirm_details: t(".block_confirm"),
+                                  confirm_button: t(".block_button"), turbo_frame: "_top" } } %>
+        </div>
+      <% end %>
       <%= turbo_frame_tag "new_message", src: new_message_path(conversation_id: conversation.id), target: "_top" %>
     </footer>
   </div>

@@ -33,17 +33,19 @@ class UnknownSendersTest < ApplicationSystemTestCase
     open_list(:all, @colleague)
     open_list(:unknown, @receptionist)
     each_list { assert_unknown_count(0) }
+    using_session(:all) { assert_no_selector "[role=tab][title='Expéditeurs inconnus']" }
 
     receive_sms(UNKNOWN)
 
     each_list { assert_unknown_count(1) }
+    using_session(:all) { assert_selector "[role=tab][title='Expéditeurs inconnus']" }
     using_session(:unknown) { assert_selector "#conversations li.Conversation:first-child", text: UNKNOWN_SHOWN }
     using_session(:all) { assert_listed [ "Mme Martin" ] }
     using_session(:mine) { assert_listed [ "Mme Martin" ] }
 
     using_session(:unknown) do
       open_conversation(UNKNOWN_SHOWN)
-      assert_selector ".ConversationDetail__title .UnknownSenderBadge", text: "Expéditeur inconnu"
+      assert_selector ".ConversationDetail__footer .ConversationDetail__unknown-actions", text: "Pas dans le répertoire"
       click_on "Créer le contact"
       assert_selector ".ContactEdit__unknown-hint"
       assert_equal "contact_name", page.evaluate_script("document.activeElement.id")
@@ -58,6 +60,11 @@ class UnknownSendersTest < ApplicationSystemTestCase
       assert_listed [ "M. Durand", "Mme Martin" ]
     end
     using_session(:mine) { assert_listed [ "Mme Martin" ] }
+    using_session(:all) { assert_no_selector "[role=tab][title='Expéditeurs inconnus']" }
+    using_session(:unknown) do
+      visit team_conversations_url(@team, show: "unknown")
+      assert_selector "[role=tab][aria-selected=true][title='Expéditeurs inconnus']", text: "Expéditeurs inconnus"
+    end
   end
 
   test "a blocked number leaves every list, and its later SMS are ignored" do
@@ -67,12 +74,12 @@ class UnknownSendersTest < ApplicationSystemTestCase
     using_session(:unknown) do
       assert_unknown_count(1)
       open_conversation(UNKNOWN_SHOWN)
-      click_on "Bloquer le numéro"
+      click_on "Ignorer ce numéro"
       within("dialog#confirm") do
-        assert_text "Ses prochains SMS seront ignorés"
-        click_on "Bloquer"
+        assert_text "Ses prochains SMS n’arriveront plus"
+        click_on "Ignorer"
       end
-      assert_text "bloqué"
+      assert_text "Numéro ignoré"
       assert_no_selector "#conversations li.Conversation"
       wait_for_stream_subscriptions
     end

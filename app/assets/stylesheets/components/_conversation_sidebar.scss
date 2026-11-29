@@ -238,7 +238,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: .8em; // room for the count, which overhangs the icon
+    gap: .45em;
     width: 100%;
     padding: 1rem .5rem;
     white-space: nowrap;
@@ -265,42 +265,62 @@
   margin-top: -1px;
 }
 
+// Inline: after the icon, or after the label on the open tab. Round from
+// one to two digits, a pill for "99+".
 .ConversationSwitcher__count {
-  position: absolute;
-  top: -.5em;
-  right: -.9em;
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  height: 1.5em;
   padding: 0 .35em;
-  border-radius: 1em;
+  border-radius: .75em;
   // The same color as the unread dot: something waits for the team.
   background: var(--notif-conversation-unread);
   color: var(--color-white);
-  font-size: .6rem;
-  line-height: 1.5;
+  font-size: .7rem;
+  font-weight: bold;
+  line-height: 1;
 
   &[hidden] {
     display: none;
   }
 }
 
-/// "Expéditeur inconnu", next to a number nobody named yet.
-.UnknownSenderBadge {
-  display: inline-block;
-  margin-left: .4em;
-  padding: 0 .5em;
-  border: 1px solid var(--color-peach-intense);
-  border-radius: 1em;
-  background: var(--color-white);
-  font-size: .7rem;
-  font-weight: normal;
-  vertical-align: middle;
-  white-space: nowrap;
+// Nobody waiting: the third tab steps aside, unless it is the open one.
+.ConversationSwitcher__tab--unknown:not(.active):has(.ConversationSwitcher__count[hidden]) {
+  display: none;
 }
 
+/// "Expéditeur inconnu", next to a number nobody named yet.
+// Above the message box, as long as the sender has no name.
 .ConversationDetail__unknown-actions {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: .5rem;
-  margin-top: .5rem;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 auto 1rem;
+  padding: .35rem .35rem .35rem 1rem;
+  border: 1px solid var(--color-peach-intense);
+  border-radius: 999px;
+  background: var(--color-white);
+
+  form {
+    display: contents;
+  }
+
+  // The buttons keep their line; the text wraps when the column is narrow.
+  .cm-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+.ConversationDetail__unknown-text {
+  min-width: 0;
+  font-size: .85rem;
+  line-height: 1.2;
 }
 
 /// Team page: numbers the team blocked.
