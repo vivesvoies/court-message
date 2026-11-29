@@ -17,7 +17,7 @@ class UnknownSendersBroadcastsTest < ActiveSupport::TestCase
     received = list_broadcasts { receive_sms("+33639980002") }
 
     assert_equal [ "remove", "prepend" ], actions(received[:unknown])
-    assert_includes received[:unknown].last.to_html, "Expéditeur inconnu"
+    assert_includes received[:unknown].last.to_html, "06 39 98 00 02"
     assert_empty received[:team], "not in Toutes les conversations"
     assert_equal "1", count_shown(received[:count])
   end

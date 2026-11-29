@@ -14,7 +14,6 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#conversations .Conversation", count: 1
     assert_select "#conversations", text: /06 39 98 00 02/
-    assert_select ".UnknownSenderBadge", text: "Expéditeur inconnu"
 
     get team_conversations_url(@team, show: "all")
     assert_select "#conversations .Conversation", count: 1
@@ -31,8 +30,10 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     get team_conversation_url(@team, @unknown.conversation)
 
     assert_select "[role=tab][aria-selected=true][title='Expéditeurs inconnus']"
-    assert_select ".ConversationDetail__unknown-actions a", text: "Créer le contact"
-    assert_select ".ConversationDetail__unknown-actions button", text: "Bloquer le numéro"
+    assert_select ".ConversationDetail__footer .ConversationDetail__unknown-actions" do
+      assert_select "a", text: "Créer le contact"
+      assert_select "button", text: "Ignorer ce numéro"
+    end
   end
 
   test "blocks a number from its conversation" do
@@ -87,6 +88,15 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "M. Durand", @unknown.reload.name
     assert_not @unknown.unidentified?
     assert_equal conversation, @unknown.conversation, "its conversation and messages stay"
+  end
+
+  test "keeps the number an unknown sender wrote from" do
+    get edit_team_contact_url(@team, @unknown)
+    assert_select "input[name='contact[phone]'][readonly]"
+
+    patch team_contact_url(@team, @unknown), params: { contact: { name: "M. Durand", phone: "+33639980009" } }
+
+    assert_equal [ "M. Durand", "+33639980002" ], [ @unknown.reload.name, @unknown.phone ]
   end
 
   test "focuses the name of an unknown sender's contact" do

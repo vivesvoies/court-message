@@ -22,17 +22,17 @@
          "all" => [ "team", t(".all_conversations") ],
          "unknown" => [ "chat-bubble", t(".unknown_senders") ] }.each do |list, (icon, label)| %>
       <% active = list == (@show || "all") %>
-      <h3 class="ConversationSwitcher__tab <%= "active" if active %>" role="presentation">
+      <h3 class="ConversationSwitcher__tab ConversationSwitcher__tab--<%= list %> <%= "active" if active %>" role="presentation">
         <%= button_to team_conversations_path(), params: { show: list }, method: :get,
               title: label, role: "tab", aria: { selected: active, label: } do %>
           <span class="ConversationSwitcher__icon">
             <i class="cm-icon-<%= icon %> cm-icon--sm" aria-hidden="true"></i>
             <% if list == "unknown" %>
               <span class="ConversationSwitcher__question" aria-hidden="true">?</span>
-              <%= render "conversations/unknown_senders_count", team:, count: team.unknown_senders_count %>
             <% end %>
           </span>
           <span class="ConversationSwitcher__label"><%= label %></span>
+          <%= render "conversations/unknown_senders_count", team:, count: team.unknown_senders_count if list == "unknown" %>
         <% end %>
       </h3>
     <% end %>
