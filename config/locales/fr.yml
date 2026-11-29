@@ -184,10 +184,10 @@ fr:
     conversation_detail:
       profile: "Fiche contact"
       name_contact: "Créer le contact"
-      block_number: "Bloquer le numéro"
-      block_confirm: "Bloquer ce numéro ? Ses prochains SMS seront ignorés et la conversation disparaîtra des listes. Vous pourrez le débloquer depuis la page de l’équipe."
-      block_button: "Bloquer"
-    unknown_sender: "Expéditeur inconnu"
+      unknown_text: "Pas dans le répertoire"
+      block_number: "Ignorer ce numéro"
+      block_confirm: "Ignorer ce numéro ? Ses prochains SMS n’arriveront plus et la conversation disparaîtra des listes. Vous pourrez revenir sur ce choix depuis la page de l’équipe."
+      block_button: "Ignorer"
     create:
       success: "Conversation crée."
 
@@ -222,9 +222,9 @@ fr:
     edit:
       unknown_hint: "Ce numéro vous a écrit sans être dans le répertoire. Donnez-lui un nom : sa conversation rejoindra « Toutes les conversations »."
     block:
-      success: "Numéro bloqué. Ses prochains SMS seront ignorés."
+      success: "Numéro ignoré. Ses prochains SMS n’arriveront plus."
     unblock:
-      success: "Numéro débloqué."
+      success: "Ce numéro n’est plus ignoré."
     destroy:
       success: "Conversation et fiche contact supprimées."
     index:
@@ -248,10 +248,10 @@ fr:
 
   teams:
     blocked_numbers:
-      title: "Numéros bloqués"
-      none: "Aucun numéro bloqué."
-      since: "bloqué le %{date} par %{by}"
-      unblock: "Débloquer"
+      title: "Numéros ignorés"
+      none: "Aucun numéro ignoré."
+      since: "ignoré le %{date} par %{by}"
+      unblock: "Ne plus ignorer"
     team:
       open: "Ouvrir la messagerie"
       settings: "Configurer"
