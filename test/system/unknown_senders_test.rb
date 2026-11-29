@@ -45,10 +45,10 @@ class UnknownSendersTest < ApplicationSystemTestCase
 
     using_session(:unknown) do
       open_conversation(UNKNOWN_SHOWN)
-      assert_selector ".ConversationDetail__footer .ConversationDetail__unknown-actions", text: "Pas dans le répertoire"
+      assert_selector ".ConversationDetail__footer .ConversationDetail__unknown-actions", text: "associé à personne dans le répertoire"
       click_on "Créer le contact"
       assert_selector ".ContactEdit__unknown-hint"
-      assert_equal "contact_name", page.evaluate_script("document.activeElement.id")
+      assert_selector "input#contact_name:focus"
       fill_in "contact_name", with: "M. Durand"
       click_on "Enregistrer les modifications"
       assert_text "M. Durand"
@@ -113,13 +113,15 @@ class UnknownSendersTest < ApplicationSystemTestCase
     (@open_lists ||= []) << list
     using_session(list) do
       sign_in user
-      resize_to_desktop
+      resize_screen
       visit team_conversations_url(@team, show: list)
       assert_selector "[role=tab][aria-selected=true]"
       install_race_harness
       wait_for_stream_subscriptions
     end
   end
+
+  def resize_screen = resize_to_desktop
 
   def each_list(&block)
     @open_lists.each { |list| using_session(list, &block) }
@@ -138,7 +140,8 @@ class UnknownSendersTest < ApplicationSystemTestCase
     JS
     find("#conversations li.Conversation", text: shown).find(".Conversation__link").click
     assert_selector "turbo-frame#primary[data-test-loaded]"
-    assert_selector "#conversations li.Conversation--active", text: shown
+    # On a phone the open conversation covers the list.
+    assert_selector "#conversations li.Conversation--active", text: shown, visible: :all
     assert_selector "#conversation_detail .ConversationDetail__title", text: shown
     wait_for_requests
     wait_for_stream_subscriptions
@@ -153,7 +156,7 @@ class UnknownSendersTest < ApplicationSystemTestCase
     if count.zero?
       assert_selector "#unknown_senders_count_#{@team.id}[hidden]", visible: :all
     else
-      assert_selector "#unknown_senders_count_#{@team.id}", text: count.to_s
+      assert_selector "#unknown_senders_count_#{@team.id}[aria-label^='#{count} ']", text: count > 9 ? "9+" : count.to_s
     end
   end
 
@@ -161,4 +164,11 @@ class UnknownSendersTest < ApplicationSystemTestCase
     assert_selector "#conversations li.Conversation", count: names.size
     assert_equal names, all("#conversations li.Conversation .Conversation__contact").map { |name| name.text.strip }
   end
+end
+
+# The same, on a phone: lists and conversation share one column there.
+class UnknownSendersOnMobileTest < UnknownSendersTest
+  private
+
+  def resize_screen = resize_to_mobile
 end

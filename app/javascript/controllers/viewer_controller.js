@@ -32,6 +32,12 @@ export default class extends Controller {
     this.element.classList.add(`Viewer--tab-${label}`);
   }
 
+  // On a phone, keeps the contact page in view when a link inside the
+  // conversation opens it, as the "Répertoire" tab would.
+  showContacts() {
+    this.menuVisit("contacts");
+  }
+
   showDetailView() {
     this.element.classList.add("Viewer--detail-visible");
   }
