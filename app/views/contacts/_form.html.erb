@@ -46,7 +46,7 @@
       <%= button_to t(".remove"), team_contact_path(@team, @contact),
         method: :delete,
         "data-turbo" => "false",
-        class: "cm-btn cm-btn--danger cm-btn--icon-left cm-icon-bin" if contact.persisted? %>
+        class: "cm-btn cm-btn--danger cm-btn--icon-left cm-icon-bin" unless contact.unidentified? %>
       <%= link_to t(:cancel), team_contact_path(@team, @contact), class: "cm-btn cm-btn--secondary", data: { turbo_action: :advance } %>
     <% else %>
       <%= link_to t(:cancel), team_contacts_path(@team), class: "cm-btn cm-btn--secondary", data: { turbo_action: :advance } %>
