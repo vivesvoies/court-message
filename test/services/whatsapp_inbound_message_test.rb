@@ -239,7 +239,8 @@ class WhatsappInboundMessageTest < ActionMailer::TestCase
     assert_equal "Photo en cours de réception… Légende\u00a0: «\u00a0Mon attestation\u00a0»", message_for("wamid.image").content
     assert_equal "1003383421387256", message_for("wamid.image").provider_info.dig("message", "image", "id")
     assert_equal "Message vocal en cours de réception…", message_for("wamid.audio").content
-    assert_equal "Document\u00a0: avis-imposition.pdf", message_for("wamid.document").content
+    assert_equal "Document en cours de réception\u00a0: avis-imposition.pdf", message_for("wamid.document").content
+    assert message_for("wamid.document").media_pending?
   end
 
   test "refuses files other than photos and PDF, saying what came" do
