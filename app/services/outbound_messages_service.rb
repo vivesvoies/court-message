@@ -1,26 +1,45 @@
 # This class is responsible for sending outbound messages.
 # It will create a Message instance with a status of not-yet-delivered.
 # Supports SMS through Vonage (API) and through our own SMS gateways
-# (SIM modems polling the app, see SmsGatewayProvider).
+# (SIM modems polling the app, see SmsGatewayProvider), and WhatsApp
+# through WhatsappProvider. The channel is the message's own, set by
+# ChannelRouting before the message is saved.
 class OutboundMessagesService
-  attr_reader :message
+  attr_reader :message, :whatsapp_result
 
   def initialize(message, provider = nil)
     @message = message
     @message.status = :unsent
     # Routed from the message's own team so sends work identically from
-    # requests, rake tasks (fallback re-routing) and the console.
-    @message.phone_line ||= PhoneLine.route_for(@message.conversation&.team)
+    # requests, rake tasks (fallback re-routing) and the console. A WhatsApp
+    # message leaves from the line ChannelRouting chose.
+    @message.phone_line ||= PhoneLine.route_for(@message.conversation&.team) unless @message.whatsapp_channel?
 
-    @provider = provider || Provider.for(@message)
+    @provider = provider
   end
+
+  # A WhatsApp message goes through WhatsappProvider, which holds its own
+  # walls against sending twice. It returns false only when the message
+  # rests undelivered (« Réessayer »): a send that may have gone out, or
+  # that SMS took over, is on its way.
+  def submit!
+    return submit_sms! unless @message.whatsapp_channel?
+    return false unless @message.save
+
+    @whatsapp_result = (@provider || WhatsappProvider.new).submit(@message)
+    @message.reload
+    @whatsapp_result.outcome != :refused || @whatsapp_result.fallback == :sms
+  end
+
+  private
 
   # The attempt is saved before the provider is called: if the app dies
   # between the two, the message is not lost but shows up as a submission
   # without an answer (SmsGatewayHealthService), and a Vonage callback still
   # finds it by its reference (Message.find_by_submission_reference). It may
   # have gone out, so nothing resends it automatically.
-  def submit!
+  def submit_sms!
+    @provider ||= Provider.for(@message)
     @message.provider_info = (@message.provider_info || {}).merge(
       "submission" => { "reference" => SecureRandom.uuid, "at" => Time.current.utc.iso8601 }
     )
@@ -69,8 +88,6 @@ class OutboundMessagesService
       false
     end
   end
-
-  private
 
   def from_number
     @message.phone_line&.phone || PhoneLine.legacy_number

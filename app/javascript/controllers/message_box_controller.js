@@ -1,16 +1,50 @@
 import { Controller } from "@hotwired/stimulus"
 import { count } from "sms-length";
 
-// Connects to data-controller="message-box"
+// Connects to data-controller="message-box". The channel line under the
+// box (messages/_channel) says what will happen to the message: on
+// WhatsApp, by SMS with its number of SMS, or nothing (our SMS don't reach
+// the person, and WhatsApp can't): then only « Envoyer quand même » sends,
+// with a click. The line is replaced by a broadcast when that changes, and
+// switches by itself when a WhatsApp window closes.
 export default class extends Controller {
-  static targets = ["textarea", "counter"];
-  connect() {
+  static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway"];
+
+  disconnect() {
+    clearTimeout(this.switchTimer)
   }
+
+  channelTargetConnected(channel) {
+    this.applyState(channel.dataset.state)
+    clearTimeout(this.switchTimer)
+    const at = Date.parse(channel.dataset.switchAt)
+    if (Number.isNaN(at)) return
+    // setTimeout overflows past ~24.8 days; a window lasts 24 hours.
+    this.switchTimer = setTimeout(() => this.switchChannel(channel), Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1))
+  }
+
+  switchChannel(channel) {
+    const later = channel.querySelector("template")
+    if (!later) return
+    channel.replaceChildren(later.content.cloneNode(true))
+    channel.dataset.state = channel.dataset.laterState
+    delete channel.dataset.switchAt
+    this.applyState(channel.dataset.state)
+  }
+
+  applyState(state) {
+    this.state = state
+    if (this.hasSendTarget) this.sendTarget.hidden = state === "blocked"
+    if (this.hasSendAnywayTarget) this.sendAnywayTarget.hidden = state !== "blocked"
+    this.input()
+  }
+
   keydown(event) {
     switch (event.key) {
       case "Enter":
         if (!event.altKey && !event.shiftKey) {
           event.preventDefault();
+          if (this.state === "blocked") return;
           this.element.requestSubmit();
           return;
         }
@@ -18,25 +52,27 @@ export default class extends Controller {
     }
   }
   input() {
+    if (!this.hasTextareaTarget) return
     const stats = count(this.textareaTarget.value);
-    this.counterTarget.innerHTML = this._formatStats(stats);
+    const sms = this.state !== "whatsapp"
+    if (this.hasCounterTarget) this.counterTarget.innerHTML = sms ? this._formatStats(stats) : "";
+    if (this.hasSegmentsTarget) this.segmentsTarget.textContent = stats.messages > 0 ? ` · ${stats.messages} SMS` : "";
   }
-  reset() {
-    this.element.reset();
+  // Keeps the agent's words when the message was not sent.
+  reset(event) {
+    if (event.detail.success) this.element.reset();
+    this.input();
   }
   beforeSubmit(event) {
     if (this.textareaTarget.value.trim() === "") {
       event.detail.formSubmission.stop();
     }
   }
-  
-  _formatStats({ length, remaining, inCurrentMessage, messages, characterPerMessage }) {
+
+  _formatStats({ length, messages, characterPerMessage }) {
     if (messages === 0) {
       return null;
     }
-    if (messages === 1) {
-      return `${length}/${characterPerMessage}`;
-    }
-    return `${length}/${characterPerMessage}, ${messages} SMS`;
+    return `${length}/${characterPerMessage}`;
   }
 }

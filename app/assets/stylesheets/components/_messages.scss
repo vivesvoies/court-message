@@ -144,3 +144,25 @@
   white-space: nowrap;
   color: inherit;
 }
+
+// « Lu »: the person opened our WhatsApp message.
+.Message--read .Message__status {
+  display: inline;
+
+  &::before {
+    content: " · ";
+  }
+}
+
+// What the agent may do about a WhatsApp send, and what became of it:
+// « Ce message est peut-être déjà parti. ↺ Réessayer », « Envoyer par SMS »,
+// « Arrivé aussi sur WhatsApp à 10 h 40. »
+.Message__metadata > .Message__later,
+.Message__metadata > .Message__note {
+  display: block;
+  font-size: .85em;
+
+  &[hidden] {
+    display: none;
+  }
+}

@@ -11,6 +11,7 @@
 #  fields               :jsonb
 #  outbound_uuid        :uuid
 #  provider_info        :jsonb
+#  read_at              :datetime
 #  sender_type          :string           not null
 #  status               :enum             default("unsent"), not null
 #  created_at           :datetime         not null
@@ -172,6 +173,10 @@ class Message < ApplicationRecord
     self.phone_line = nil
     self.claimed_at = nil
     self.outbound_uuid = nil
+    # WhatsApp: the next attempt gets its own id; the old one's statuses
+    # stay on its attempt.
+    self.provider_message_id = nil
+    self.read_at = nil
   end
 
   broadcasts_to :conversation

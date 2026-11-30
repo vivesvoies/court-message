@@ -69,6 +69,9 @@ class Contact < ApplicationRecord
   validates :email, uniqueness: { scope: :team_id }, allow_blank: true
 
   before_update :update_notes_information, if: :notes_changed?
+  # A corrected number is another person on WhatsApp: the link to the old
+  # number's WhatsApp person goes, or replies would reach that number.
+  before_update :forget_whatsapp_recipient, if: -> { phone_changed? && whatsapp_recipient_id? }
 
   # Contacts by phone number. A missing number matches nobody: some senders
   # have none once normalized (an alphanumeric "Free Mobile"), WhatsApp may
@@ -128,11 +131,14 @@ class Contact < ApplicationRecord
         .order(Arel.sql("COALESCE((provider_info->'submission'->>'at')::timestamptz, created_at) DESC, id DESC"))
         .limit(2).pluck(:status)
 
+      refused_before = sms_refused?
       if verdicts.size == 2 && verdicts.all? { |status| SMS_REFUSED_STATUSES.include?(status) }
         update_columns(sms_refused_at: Time.current) if sms_refused_at.nil?
       elsif verdicts.first == "delivered" && sms_refused_at
         update_columns(sms_refused_at: nil)
       end
+      # Whether an SMS can go is what the composer announces.
+      conversation.broadcast_composer_channel if conversation && sms_refused? != refused_before
     end
   end
 
@@ -154,6 +160,10 @@ class Contact < ApplicationRecord
     team&.broadcast_unknown_senders_count
     # A new contact's conversation reaches its list with its first message.
     conversation&.broadcast_relist unless destroyed? || previously_new_record?
+  end
+
+  def forget_whatsapp_recipient
+    self.whatsapp_recipient_id = nil
   end
 
   # Assign (rather than update_columns) so the values ride along with the

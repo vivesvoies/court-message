@@ -78,4 +78,59 @@ class MessagesHelperTest < ActionView::TestCase
       assert_not_includes render(partial: "messages/message", locals: { message: }), "Réessayer"
     end
   end
+
+  test "« Lu » once the person opened our WhatsApp message" do
+    message = create(:outbound_message, channel: :whatsapp, status: :delivered, read_at: Time.current)
+
+    assert_equal "Lu", message_status_label(message)
+    assert_includes render(partial: "messages/message", locals: { message: }), "Message--read"
+  end
+
+  test "a WhatsApp send whose answer was lost offers « Réessayer » after 10 minutes, saying it may have gone" do
+    message = create(:outbound_message, channel: :whatsapp, status: :unsent,
+      provider_info: { "submission" => { "at" => 2.minutes.ago.utc.iso8601 } })
+
+    html = render(partial: "messages/message", locals: { message: })
+
+    assert_includes html, "Ce message est peut-être déjà parti."
+    assert_includes html, 'data-controller="reveal"'
+    assert_match(/<div class="Message__later" hidden="hidden"/, html, "hidden until the 10 minutes have passed")
+    assert_includes html, retry_message_path(message)
+
+    sms = create(:outbound_message, status: :unsent, provider_info: message.provider_info)
+    assert_not_includes render(partial: "messages/message", locals: { message: sms }), "peut-être déjà parti", "an SMS has its own checks"
+  end
+
+  test "a WhatsApp message not confirmed may go by SMS, unless our SMS don't reach the person" do
+    message = create(:outbound_message, channel: :whatsapp, status: :submitted, created_at: 20.minutes.ago)
+
+    html = render(partial: "messages/message", locals: { message: })
+    assert_includes html, send_by_sms_message_path(message)
+    assert_includes html, "Le message WhatsApp pourra encore arriver."
+
+    message.conversation.contact.update!(sms_refused_at: Time.current)
+    assert_not_includes render(partial: "messages/message", locals: { message: message.reload }), send_by_sms_message_path(message)
+  end
+
+  test "a WhatsApp message Meta refused may go by SMS at once, beside « Réessayer »" do
+    message = create(:outbound_message, channel: :whatsapp, status: :failed)
+
+    html = render(partial: "messages/message", locals: { message: })
+
+    assert_includes html, send_by_sms_message_path(message)
+    assert_includes html, retry_message_path(message)
+    assert_not_includes html, "pourra encore arriver"
+  end
+
+  test "says SMS took over from WhatsApp, and when the WhatsApp copy arrived too" do
+    fallen = build(:outbound_message, channel: :sms, provider_info: { "whatsapp_fallback" => { "reason" => "person" } })
+    assert_equal "WhatsApp n’a pas pu remettre ce message : il est parti par SMS.", message_channel_note(fallen)
+
+    chosen = build(:outbound_message, channel: :sms, provider_info: { "whatsapp_fallback" => { "reason" => "agent" } })
+    assert_nil message_channel_note(chosen), "the agent chose it: nothing to explain"
+
+    arrived = Time.zone.local(2026, 11, 30, 10, 40)
+    chosen.provider_info["whatsapp_arrived_at"] = arrived.utc.iso8601
+    assert_equal "Arrivé aussi sur WhatsApp à 10 h 40.", message_channel_note(chosen)
+  end
 end

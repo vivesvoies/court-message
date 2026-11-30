@@ -53,6 +53,7 @@ class ContactsController < ApplicationController
     end
 
     if @contact.save
+      apply_whatsapp_choices
       redirect_to team_contact_path(@team, @contact), notice: I18n.t(".contacts.create.success")
     else
       render "errors/error", status: 422
@@ -62,6 +63,7 @@ class ContactsController < ApplicationController
   # PATCH/PUT team/:team_slug/contacts/:id
   def update
     if @contact.update(@contact.unidentified? ? contact_params.except(:phone) : contact_params)
+      apply_whatsapp_choices
       redirect_to edit_team_contact_path(@team, @contact), notice: I18n.t("contacts.update.success")
     else
       render "errors/error", status: 422
@@ -87,6 +89,37 @@ class ContactsController < ApplicationController
   end
 
   private
+
+  # « Accepte de recevoir nos messages sur WhatsApp » and « Ne plus écrire à
+  # cette personne sur WhatsApp », recorded on the person on the team's
+  # line, for every team there, with who ticked. Under the person's row
+  # lock: a send committing at the same time reads the stop before or after
+  # it, never half of it. A box left as it was changes nothing.
+  def apply_whatsapp_choices
+    return unless params[:whatsapp].is_a?(ActionController::Parameters)
+
+    choices = params[:whatsapp].permit(:desk_opt_in, :stopped)
+    line = PhoneLine.with_whatsapp_for(@team)
+    return if choices.blank? || line.nil? || @contact.unidentified?
+
+    changed = WhatsappRecipient.transaction do
+      current = WhatsappRecipient.for_contact(@contact, line)
+      stop = choices[:stopped] == "1" if choices.key?(:stopped)
+      desk = choices[:desk_opt_in] == "1" if choices.key?(:desk_opt_in)
+      next false if [ stop, desk ].none? && current.nil?
+      next false if (stop.nil? || stop == current&.stopped?) && (desk.nil? || desk == current&.desk_opt_in?)
+
+      recipient = WhatsappRecipient.lock_for_contact!(@contact, line)
+      if stop == true then recipient.stop!(by: Current.user)
+      elsif stop == false then recipient.unstop!
+      end
+      if desk == true then recipient.opt_in_at_desk!(by: Current.user)
+      elsif desk == false then recipient.withdraw_desk_opt_in!
+      end
+      true
+    end
+    @contact.conversation&.broadcast_composer_channel if changed
+  end
 
   def unknown_sender_with_phone(phone)
     normalized = PhonyRails.normalize_number(phone.to_s)

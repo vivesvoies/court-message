@@ -42,4 +42,14 @@ class WhatsappResourcesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "WhatsApp : identifiant du numéro"
   end
+
+  test "shows when and why WhatsApp stopped on a line" do
+    line = create(:phone_line, whatsapp_phone_number_id: "1065")
+    line.pause_whatsapp!("Meta error 190")
+
+    get "/avo/resources/phone_lines/#{line.id}"
+
+    assert_response :success
+    assert_includes response.body, "Meta error 190"
+  end
 end

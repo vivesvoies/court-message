@@ -1,0 +1,11 @@
+<% if @paused -%>
+Meta a refusé un envoi WhatsApp sur la ligne <%= @line_phone %> pour une raison qui touche toute la ligne (code <%= @code %>) : jeton, compte ou paiement.
+
+WhatsApp est arrêté sur cette ligne : les messages partent par SMS, et les personnes dont les SMS n’arrivent pas ne reçoivent rien.
+
+Pour le relancer, une fois le problème réglé chez Meta : dans Avo, sur la ligne, action « Relancer WhatsApp sur la ligne ».
+<% else -%>
+Meta a refusé un envoi WhatsApp sur la ligne <%= @line_phone %> à cause du modèle (code <%= @code %>) : modèle absent, en pause, désactivé ou mal rempli.
+
+Le message est parti par SMS. Vérifiez le modèle dans WhatsApp Manager.
+<% end -%>

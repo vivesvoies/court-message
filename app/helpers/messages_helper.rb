@@ -10,13 +10,59 @@ module MessagesHelper
     end
   end
 
+  # What the composer announces for a conversation's next message: the
+  # route now, and, while a WhatsApp window is open, the route once it has
+  # closed and when that is.
+  def composer_routes(conversation, now: Time.current)
+    routing = ChannelRouting.new(Message.new(conversation:), now:)
+    route = routing.decide
+    return [ route, nil, nil ] unless route.whatsapp?
+
+    closes_at = routing.recipient.last_inbound_at + WhatsappRecipient::WINDOW
+    [ route, ChannelRouting.new(Message.new(conversation:), now: closes_at + 1.second).decide, closes_at ]
+  end
+
+  def composer_state(route)
+    route.blocked? ? "blocked" : route.channel
+  end
+
   # The status shown under a message. A message still waiting for its
   # provider's confirmation is "on its way" for DELIVERY_CONFIRMATION_WINDOW,
   # then "not confirmed": it may still arrive, but agents should know.
   def message_status_label(message)
+    return t("messages.status.read") if message.read_at && message.delivered_status?
     return t("messages.status.#{message.status}") unless message.delivery_pending?
 
     message.delivery_unconfirmed? ? t("messages.status.unconfirmed") : t("messages.status.submitted")
+  end
+
+  # When a WhatsApp send that lost its answer may be sent again by hand.
+  def whatsapp_answer_lost_at(message)
+    return nil unless message.whatsapp_channel? && message.unsent_status? && message.direction == :outbound
+
+    at = message.provider_info&.dig("submission", "at")
+    at && Time.zone.parse(at) + WhatsappProvider::ANSWER_LOST_AFTER
+  end
+
+  # A WhatsApp message Meta took but has not delivered (once unconfirmed),
+  # or refused for a while: « Envoyer par SMS », unless our SMS don't reach
+  # the person.
+  def whatsapp_sms_offer?(message)
+    message.whatsapp_channel? && (message.submitted_status? || message.failed_status?) &&
+      !message.conversation.contact.sms_refused?
+  end
+
+  # What the bubble says about its channel's story: SMS took over from
+  # WhatsApp, and the WhatsApp copy arrived after all.
+  def message_channel_note(message)
+    info = message.provider_info || {}
+    return nil unless message.sms_channel? && info["whatsapp_fallback"]
+
+    arrived = info["whatsapp_arrived_at"] && Time.zone.parse(info["whatsapp_arrived_at"])
+    return t("messages.arrived_too", time: "#{arrived.hour} h #{arrived.strftime('%M')}") if arrived
+    return nil if info.dig("whatsapp_fallback", "reason") == "agent"
+
+    t("messages.fell_back")
   end
 
   # Statuses that call for the agent's attention get a warning icon: not

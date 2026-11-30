@@ -1,0 +1,12 @@
+<% month = l(@month, format: "%B %Y") -%>
+<% if @level == "exhausted" -%>
+La ligne <%= @line_phone %> a atteint son budget WhatsApp de <%= number_to_currency(@budget, unit: "€", format: "%n %u") %> pour <%= month %>.
+
+Plus aucun envoi payant ne part sur WhatsApp ce mois-ci : les rappels partent par SMS, et les personnes dont les SMS n’arrivent pas ne les reçoivent pas. Les réponses gratuites, dans les 24 heures après un message de la personne, continuent.
+
+Pour relever le budget : la variable WHATSAPP_MONTHLY_BUDGET_EUR, dans le tableau de bord Scalingo.
+<% else -%>
+La ligne <%= @line_phone %> a dépensé <%= number_to_currency(@spent, unit: "€", format: "%n %u") %> sur WhatsApp en <%= month %>, plus de 80 % de son budget de <%= number_to_currency(@budget, unit: "€", format: "%n %u") %>.
+
+À 100 %, plus aucun envoi payant ne partira sur WhatsApp jusqu’à la fin du mois. Pour relever le budget : la variable WHATSAPP_MONTHLY_BUDGET_EUR, dans le tableau de bord Scalingo.
+<% end -%>

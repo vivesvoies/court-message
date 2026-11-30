@@ -17,6 +17,9 @@ class Avo::Resources::PhoneLine < Avo::BaseResource
       help: "« Phone number ID » dans WhatsApp Manager. Les webhooks WhatsApp trouvent leur ligne par lui ; vide = pas de WhatsApp sur cette ligne."
     field :whatsapp_business_account_id, as: :text, name: "WhatsApp : identifiant du compte",
       help: "« WhatsApp Business Account ID » dans WhatsApp Manager."
+    field :whatsapp_paused_at, as: :date_time, name: "WhatsApp arrêté le", readonly: true, hide_on: [ :new, :edit ],
+      help: "Meta a refusé un envoi pour toute la ligne : les messages partent par SMS. Action « Relancer WhatsApp sur la ligne » une fois réglé."
+    field :whatsapp_paused_reason, as: :text, name: "WhatsApp : raison de l’arrêt", readonly: true, hide_on: [ :new, :edit ]
     field :loopback_enabled, as: :boolean, name: "Test aller-retour quotidien",
       help: "La passerelle s’envoie chaque jour un SMS à elle-même (10 h – 17 h) ; une alerte Sentry part s’il ne revient pas dans l’heure."
     field :loopback_confirmed_at, as: :date_time, name: "Dernier aller-retour réussi", readonly: true, hide_on: [ :new, :edit ]
@@ -30,5 +33,6 @@ class Avo::Resources::PhoneLine < Avo::BaseResource
 
   def actions
     action Avo::Actions::FailOverPhoneLine
+    action Avo::Actions::ResumeWhatsapp
   end
 end

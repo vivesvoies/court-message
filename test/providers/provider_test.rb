@@ -18,13 +18,13 @@ class ProviderTest < ActiveSupport::TestCase
     assert_instance_of(SmsGatewayProvider, Provider.for(sms(create(:gateway_phone_line))), "gateways only queue, they stay real")
   end
 
-  # Until a WhatsApp provider exists, a WhatsApp message on a gateway line
-  # must not be handed to the gateway, which would send it as an SMS.
+  # A WhatsApp message on a gateway line must never be handed to the
+  # gateway, which would send it as an SMS: it goes through
+  # WhatsappProvider, never through Provider.for.
   test "a WhatsApp message gets no SMS provider" do
     message = build(:outbound_message, phone_line: create(:gateway_phone_line), channel: :whatsapp)
 
     assert_raises(ArgumentError) { Provider.for(message) }
-    assert_raises(ArgumentError) { OutboundMessagesService.new(message) }
   end
 
   test "every provider fulfils the contract" do

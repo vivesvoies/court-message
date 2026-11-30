@@ -24,7 +24,10 @@ Rails.application.routes.draw do
   end
 
   resources :messages, only: [ :new, :create ] do
-    post :retry, on: :member
+    member do
+      post :retry
+      post :send_by_sms
+    end
   end
   resources :teams, only: [ :index, :show, :edit, :update ] do
     member do

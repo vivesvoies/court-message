@@ -41,6 +41,15 @@ class SmsGatewayHealthService
   # WhatsApp line means Meta's webhooks no longer reach us. A provider's
   # inbound outage once went unnoticed for weeks.
   WHATSAPP_SILENCE_WORKING_DAYS = 3
+  # Meta's `sent` webhook follows an accepted send within seconds: none
+  # after this means webhooks no longer reach us, or the answer was lost.
+  WHATSAPP_STATUS_TIMEOUT = 10.minutes
+  # Older sends without a status are no longer looked at: the check has
+  # rung for them for a day.
+  WHATSAPP_STATUS_LOOKBACK = 24.hours
+  # SMS taking over a WhatsApp message on a line without a gateway is two
+  # steps (the switch, then the provider's call): one left half done.
+  FALLBACK_HANDOFF_TIMEOUT = 2.minutes
 
   Issue = Struct.new(:severity, :subject, :message) do
     def to_s
@@ -51,7 +60,8 @@ class SmsGatewayHealthService
   def issues
     stale_gateways + broken_modems + unstable_modems + failed_loopbacks + stuck_queues + stale_claims + failure_streaks +
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines +
-      unprocessed_whatsapp_events + silent_whatsapp_lines
+      unprocessed_whatsapp_events + silent_whatsapp_lines + lost_whatsapp_answers + whatsapp_sends_without_status +
+      paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks
   end
 
   private
@@ -225,6 +235,85 @@ class SmsGatewayHealthService
   def whatsapp_webhook_since?(line, since)
     about_line = { entry: [ { changes: [ { value: { metadata: { phone_number_id: line.whatsapp_phone_number_id } } } ] } ] }
     WhatsappEvent.where(received_at: since..).where("payload @> ?::jsonb", about_line.to_json).exists?
+  end
+
+  # WhatsApp sends whose answer from Meta was lost (a timeout, a crash):
+  # they may have gone out, so nothing resends them. Agents see
+  # « Ce message est peut-être déjà parti. » with « Réessayer ».
+  def lost_whatsapp_answers
+    attempts = MessageAttempt.pending.where(created_at: ..WhatsappProvider::ANSWER_LOST_AFTER.ago)
+    whatsapp_attempt_issues(attempts) do |line, count|
+      Issue.new(:error, "line #{line&.phone || 'unknown'}",
+        "#{count} WhatsApp send(s) without Meta's answer for over #{WhatsappProvider::ANSWER_LOST_AFTER.inspect}: " \
+        "they may have gone out, agents may resend them by hand")
+    end
+  end
+
+  # Sends Meta accepted that no status webhook followed: every send tests
+  # the way back, so webhooks that stopped arriving show as soon as we send.
+  def whatsapp_sends_without_status
+    attempts = MessageAttempt.where(status: "accepted", created_at: WHATSAPP_STATUS_LOOKBACK.ago..WHATSAPP_STATUS_TIMEOUT.ago)
+    whatsapp_attempt_issues(attempts) do |line, count|
+      Issue.new(:error, "line #{line&.phone || 'unknown'}",
+        "#{count} WhatsApp send(s) accepted by Meta without any status webhook for over #{WHATSAPP_STATUS_TIMEOUT.inspect}: " \
+        "check the webhook in the Meta app")
+    end
+  end
+
+  def whatsapp_attempt_issues(attempts, &block)
+    attempts.joins(:message).group("messages.phone_line_id").count.map do |line_id, count|
+      block.call(PhoneLine.find_by(id: line_id), count)
+    end
+  end
+
+  # Lines where Meta refused a send for the whole account: WhatsApp is off
+  # there until a super admin clears it.
+  def paused_whatsapp_lines
+    PhoneLine.active.where.not(whatsapp_paused_at: nil).map do |line|
+      Issue.new(:error, "line #{line.phone}",
+        "WhatsApp switched off since #{line.whatsapp_paused_at.iso8601} (#{line.whatsapp_paused_reason}): messages go by SMS")
+    end
+  end
+
+  # The month's WhatsApp spend: a warning from 80 %, an error at 100 %,
+  # when paid sends stop. Super admins are emailed once for each.
+  def whatsapp_budgets
+    WhatsappSpend.where(month: WhatsappSpend.month_of(Time.current)).includes(:phone_line).filter_map do |spend|
+      level = if spend.ratio >= 1 then :exhausted
+      elsif spend.ratio >= WhatsappSpend::WARN_RATIO then :warning
+      end
+      next unless level
+
+      notify_budget(spend, level)
+      Issue.new(level == :exhausted ? :error : :warning, "line #{spend.phone_line.phone}",
+        "WhatsApp spend at #{(spend.ratio * 100).round} % of the month's budget (#{spend.cents.round} of #{WhatsappSpend.budget_cents.round} cents)" \
+        "#{': paid sends stopped' if level == :exhausted}")
+    end
+  end
+
+  # Claimed first, so two runs never email twice; given back if the email
+  # fails, so the next run tries again.
+  def notify_budget(spend, level)
+    column = level == :exhausted ? :exhausted_at : :warned_at
+    return unless WhatsappSpend.where(id: spend.id, column => nil).update_all(column => Time.current) == 1
+
+    WhatsappAlertsMailer.budget(phone_line: spend.phone_line, spend:, level:).deliver_now
+  rescue StandardError => e
+    WhatsappSpend.where(id: spend.id).update_all(column => nil)
+    Sentry.capture_message("WhatsApp budget email failed: #{e.class}", level: :error)
+  end
+
+  # SMS that took over a WhatsApp message on a line without a gateway, and
+  # never reached the SMS provider (the app died between the two steps).
+  def unfinished_whatsapp_fallbacks
+    per_line_issues(
+      Message.sms_channel.unsent_status.where(outbound_uuid: nil)
+        .where("provider_info->'whatsapp_fallback' IS NOT NULL AND provider_info->'submission' IS NULL")
+        .where(updated_at: ..FALLBACK_HANDOFF_TIMEOUT.ago)
+    ) do |line, messages|
+      Issue.new(:error, "line #{line.phone}",
+        "#{messages.size} message(s) switched from WhatsApp to SMS but never handed to the SMS provider: resending them is safe")
+    end
   end
 
   # The same time of day, `count` weekdays (Monday to Friday) earlier.

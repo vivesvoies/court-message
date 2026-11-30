@@ -290,4 +290,15 @@ class ContactSmsRefusalTest < ActiveSupport::TestCase
 
     assert_nil(@contact.reload.sms_refused_at)
   end
+
+  test "a corrected number leaves the old number's WhatsApp person" do
+    recipient = create(:whatsapp_recipient, phone: "+33639980041")
+    contact = create(:contact, phone: "+33639980041", whatsapp_recipient: recipient)
+
+    contact.update!(name: "Autre nom")
+    assert_equal recipient, contact.reload.whatsapp_recipient
+
+    contact.update!(phone: "+33639980042")
+    assert_nil contact.reload.whatsapp_recipient_id
+  end
 end

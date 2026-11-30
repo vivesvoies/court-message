@@ -21,10 +21,19 @@
         <%= form.text_area :content, class: "cm-input cm-input--line #{"cm-input--error" if @message.errors.any?}", placeholder: t(".placeholder"), data: { message_box_target: "textarea" }, aria_label: t(".placeholder"), title: t(".placeholder") %>
         <%= form.hidden_field :conversation_id %>  
       </div>
+      <% routes = composer_routes(@message.conversation) %>
+      <% blocked = routes.first.blocked? %>
       <div class="MessageForm__send">
-        <%= form.button "Envoyer", class: "cm-btn cm-icon-send", type: "submit", aria_label: t(".send"), title: t(".send") %>
+        <%= form.button "Envoyer", class: "cm-btn cm-icon-send", type: "submit", aria_label: t(".send"), title: t(".send"),
+              hidden: blocked, data: { message_box_target: "send" } %>
       </div>
-      <div class="MessageForm__character_count cm-hint-text" data-message-box-target="counter"></div>
+      <div class="MessageForm__footer">
+        <%= render "messages/channel", conversation: @message.conversation, routes: %>
+        <%# An agent's choice, never a default: a click, not the Enter key. %>
+        <%= form.button t(".send_anyway"), name: "sms_anyway", value: "1", type: "submit", hidden: !blocked,
+              class: "cm-btn cm-btn--sm cm-btn--secondary", data: { message_box_target: "sendAnyway" } %>
+        <div class="MessageForm__character_count cm-hint-text" data-message-box-target="counter"></div>
+      </div>
     </div>
     
     <% if @message.errors.any? %>

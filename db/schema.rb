@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_01_100200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -110,6 +110,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
     t.datetime "event_at"
     t.bigint "whatsapp_template_id"
     t.string "provider_message_id"
+    t.datetime "read_at"
     t.index "((provider_info ->> 'modem_message_id'::text))", name: "index_messages_on_modem_message_id", where: "((provider_info ->> 'modem_message_id'::text) IS NOT NULL)"
     t.index ["conversation_id"], name: "index_messages_on_conversation_id"
     t.index ["outbound_uuid"], name: "index_messages_on_outbound_uuid"
@@ -140,6 +141,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
     t.bigint "inbound_team_id"
     t.string "whatsapp_phone_number_id"
     t.string "whatsapp_business_account_id"
+    t.datetime "whatsapp_paused_at"
+    t.string "whatsapp_paused_reason"
     t.index ["default"], name: "index_phone_lines_on_single_default", unique: true, where: "(\"default\" = true)"
     t.index ["fallback_phone_line_id"], name: "index_phone_lines_on_fallback_phone_line_id"
     t.index ["inbound_team_id"], name: "index_phone_lines_on_inbound_team_id"
@@ -246,6 +249,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
     t.check_constraint "bsuid IS NOT NULL OR phone IS NOT NULL", name: "whatsapp_recipients_identified"
   end
 
+  create_table "whatsapp_spends", force: :cascade do |t|
+    t.bigint "phone_line_id", null: false
+    t.date "month", null: false
+    t.decimal "cents", precision: 12, scale: 4, default: "0.0", null: false
+    t.integer "paid_count", default: 0, null: false
+    t.datetime "warned_at"
+    t.datetime "exhausted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["phone_line_id", "month"], name: "index_whatsapp_spends_on_phone_line_id_and_month", unique: true
+  end
+
   create_table "whatsapp_templates", force: :cascade do |t|
     t.string "whatsapp_business_account_id", null: false
     t.string "name", null: false
@@ -281,4 +296,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
   add_foreign_key "whatsapp_recipients", "phone_lines"
   add_foreign_key "whatsapp_recipients", "users", column: "opted_in_by_id"
   add_foreign_key "whatsapp_recipients", "users", column: "stopped_by_id"
+  add_foreign_key "whatsapp_spends", "phone_lines"
 end

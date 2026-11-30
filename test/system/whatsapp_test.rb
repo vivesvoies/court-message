@@ -22,4 +22,21 @@ class WhatsappTest < ApplicationSystemTestCase
     assert_no_selector "#conversation_#{conversation.id} .Conversation__cue", wait: 12
     assert_selector "#conversation_#{conversation.id} .Conversation__contact .WhatsappLogo"
   end
+
+  # The composer says « WhatsApp » while the person's window is open; on a
+  # page left open, it says « SMS » as soon as the window closes, which is
+  # where the next message will go.
+  test "the composer switches from WhatsApp to SMS when the window closes" do
+    line = create(:phone_line, whatsapp_phone_number_id: "1065")
+    @team.update!(phone_line: line)
+    recipient = create(:whatsapp_recipient, phone_line: line, phone: "+33639980041", last_inbound_at: WhatsappRecipient::WINDOW.ago + 8.seconds)
+    contact = create(:contact, team: @team, name: "Samira Haddad", phone: "+33639980041", whatsapp_recipient: recipient)
+    conversation = contact.find_or_create_conversation!
+
+    visit team_conversation_url(@team, conversation)
+
+    assert_selector ".MessageForm__channel[data-state=whatsapp]", text: "WhatsApp"
+    fill_in "message[content]", with: "Bonjour Madame Haddad, votre rendez-vous est confirmé pour demain à 10 heures. " * 3
+    assert_selector ".MessageForm__channel[data-state=sms]", text: "SMS · 2 SMS", wait: 12
+  end
 end

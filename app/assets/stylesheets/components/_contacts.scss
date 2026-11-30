@@ -97,3 +97,22 @@
   font-weight: bold;
   cursor: default;
 }
+
+// WhatsApp boxes on the contact form.
+.ContactForm__whatsapp .WhatsappLogo {
+  vertical-align: -2px;
+}
+
+.ContactForm__check {
+  margin-bottom: .75rem;
+
+  label {
+    font-weight: bold;
+    margin-left: .4rem;
+  }
+}
+
+.ContactForm__hint {
+  margin: .2rem 0 0 1.6rem;
+  font-size: .85rem;
+}

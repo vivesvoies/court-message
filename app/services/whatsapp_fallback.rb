@@ -1,0 +1,85 @@
+# SMS takes over a WhatsApp message that WhatsApp could not carry: Meta
+# refused the send, reported it failed, a wall said no, or the agent chose
+# « Envoyer par SMS ». The same bubble goes again, once, by SMS.
+#
+# One conditional UPDATE does the switch, and on a gateway line it is also
+# the hand-off: it gives the message its outbound_uuid, which is what the
+# Pi claims. There is no second step to crash in. It matches only while
+# the message is still the WhatsApp send of that attempt, not yet delivered
+# nor failed:
+# - a second `failed` webhook, a sweep replaying a saved event, or two
+#   agents clicking « Envoyer par SMS » find zero rows and do nothing;
+# - `failed` is not in the list: a message that will fall back never rests
+#   there, so « Réessayer » and the fallback can't both send;
+# - a `delivered` racing the switch either commits first (nothing matches)
+#   or lands later on the WhatsApp attempt, never on the SMS.
+#
+# An agent's « Envoyer par SMS » under a message resting in `failed` (a
+# temporary refusal) matches `failed` only (`statuses`): a « Réessayer »
+# that got there first has moved it to `unsent`, and wins.
+#
+# For a person whose SMS are refused there is no SMS: the message ends
+# « Message non distribué » and the conversation is marked unread.
+#
+# A line not carried by a gateway (Vonage) needs a second step, the call to
+# its API, made after the commit. A crash in between leaves an SMS with
+# neither uuid nor submission, which SmsGatewayHealthService reports.
+module WhatsappFallback
+  TAKEABLE_STATUSES = %w[unsent submitted].freeze
+
+  # Returns :sms when SMS took over, :undelivered when the person's SMS are
+  # refused, nil when the message had already moved on.
+  def self.take_over!(message, attempt:, reason:, statuses: TAKEABLE_STATUSES)
+    now = Time.current
+    contact = message.conversation.contact
+    fallback = { "at" => now.utc.iso8601, "attempt_id" => attempt&.id, "reason" => reason.to_s,
+                 "code" => attempt&.error_code }.compact
+
+    outcome = if contact.sms_refused?
+      undeliver(message, attempt, fallback, now, statuses) && :undelivered
+    else
+      switch_to_sms(message, attempt, fallback, now, statuses) && :sms
+    end
+    return nil unless outcome
+
+    message.reload
+    if outcome == :undelivered
+      message.conversation.mark_as_unread!
+    elsif message.outbound_uuid.nil?
+      ActiveRecord.after_all_transactions_commit { OutboundMessagesService.new(message).submit! }
+    end
+    message.broadcast_replace_later_to(message.conversation)
+    outcome
+  end
+
+  def self.still_whatsapp(message, attempt, statuses)
+    Message.where(id: message.id, channel: "whatsapp", status: statuses)
+      .where("provider_message_id IS NOT DISTINCT FROM ?", attempt&.provider_message_id)
+  end
+
+  def self.switch_to_sms(message, attempt, fallback, now, statuses)
+    # The SMS leaves by the line a new SMS of the team would take now: the
+    # WhatsApp line's own gateway may be down, and its fallback line up.
+    line = PhoneLine.route_for(message.conversation.team)
+    gateway = line&.sms_gateway_provider?
+    # On a gateway line, the SMS's own submission (its timer and its place
+    # among the person's SMS verdicts) starts now, with the uuid the Pi
+    # claims. Elsewhere OutboundMessagesService records both.
+    submission = gateway ? { "reference" => SecureRandom.uuid, "at" => now.utc.iso8601 } : nil
+    info = { "whatsapp_fallback" => fallback, "submission" => submission }.compact
+    still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, line&.id, info.to_json, now ]) == 1
+      phone_line_id = ?, channel = 'sms', channel_pinned = true, provider_message_id = NULL, status = 'unsent', claimed_at = NULL,
+      outbound_uuid = #{gateway ? 'gen_random_uuid()' : 'NULL'},
+      provider_info = (COALESCE(provider_info, '{}'::jsonb) - 'submission') || ?::jsonb,
+      updated_at = ?
+    SQL
+  end
+
+  def self.undeliver(message, attempt, fallback, now, statuses)
+    info = { "whatsapp_fallback" => fallback.merge("sms_refused" => true) }
+    still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, info.to_json, now ]) == 1
+      status = 'undeliverable', provider_info = COALESCE(provider_info, '{}'::jsonb) || ?::jsonb, updated_at = ?
+    SQL
+  end
+  private_class_method :still_whatsapp, :switch_to_sms, :undeliver
+end

@@ -1,7 +1,7 @@
 <%# Locals: wrap_in: tag to wrap the message into. Defaults to :li. Could be :div. %>
 <% tag = (defined?(wrap_in) && wrap_in.present?) ? wrap_in : :li %>
 
-<%= content_tag tag, id: dom_id(message), class: "Message Message--#{message.status} Message--#{message.direction} Message--#{message.channel}" do %>
+<%= content_tag tag, id: dom_id(message), class: ["Message Message--#{message.status} Message--#{message.direction} Message--#{message.channel}", ("Message--read" if message.read_at)] do %>
   <div class="Message__sender">
     <%= message.sender %>
   </div>
@@ -33,6 +33,24 @@
           <%= link_to t("messages.retry"), retry_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
         <% end %>
       <% end %>
+    <% end %>
+    <%# A WhatsApp send whose answer was lost: only an agent sends it again. %>
+    <% if (lost_at = whatsapp_answer_lost_at(message)) %>
+      <%= content_tag :div, class: "Message__later", hidden: lost_at > Time.current, data: { controller: "reveal", reveal_at_value: lost_at.iso8601 } do %>
+        <%= t("messages.may_have_gone") %>
+        <%= link_to t("messages.retry"), retry_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
+      <% end %>
+    <% end %>
+    <%# WhatsApp has not confirmed: the agent may send the same words by SMS. %>
+    <% if whatsapp_sms_offer?(message) %>
+      <%= content_tag :div, class: "Message__later", hidden: !(message.failed_status? || message.delivery_unconfirmed?),
+            data: { controller: "reveal", reveal_at_value: message.delivery_unconfirmed_at.iso8601 } do %>
+        <%= t("messages.may_still_arrive") if message.submitted_status? %>
+        <%= link_to t("messages.send_by_sms"), send_by_sms_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
+      <% end %>
+    <% end %>
+    <% if (note = message_channel_note(message)) %>
+      <div class="Message__note"><%= note %></div>
     <% end %>
   </div>
 <% end %>

@@ -287,12 +287,6 @@ class SmsGatewayHealthServiceIgnoresWhatsappTest < ActiveSupport::TestCase
     assert_empty(SmsGatewayHealthService.new.issues)
   end
 
-  private
-
-  def whatsapp_message(**attributes)
-    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp, **attributes)
-  end
-
   def test_reports_whatsapp_webhooks_left_unprocessed
     create(:whatsapp_event, received_at: 11.minutes.ago, error: "item 0 (message): boom")
     create(:whatsapp_event, received_at: 2.minutes.ago)
@@ -322,5 +316,69 @@ class SmsGatewayHealthServiceIgnoresWhatsappTest < ActiveSupport::TestCase
       assert_match "2026-11-25T10:00:00", issues.first.message
       assert_not_includes issues.map(&:subject), "line #{heard.phone}"
     end
+  end
+
+  private
+
+  def whatsapp_message(**attributes)
+    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp, **attributes)
+  end
+end
+
+class SmsGatewayHealthServiceWhatsappTest < ActiveSupport::TestCase
+  include ActionMailer::TestHelper
+
+  setup do
+    @line = create(:phone_line, whatsapp_phone_number_id: "1065")
+    @message = create(:outbound_message, phone_line: @line, channel: :whatsapp)
+  end
+
+  def issues_about(text)
+    SmsGatewayHealthService.new.issues.select { |issue| issue.message.include?(text) }
+  end
+
+  test "reports a WhatsApp send whose answer was lost, after 10 minutes" do
+    create(:message_attempt, message: @message, created_at: 11.minutes.ago)
+    create(:message_attempt, message: create(:outbound_message, phone_line: @line, channel: :whatsapp), created_at: 1.minute.ago)
+
+    issues = issues_about("without Meta's answer")
+
+    assert_equal [ "line #{@line.phone}" ], issues.map(&:subject)
+    assert_match "1 WhatsApp send(s)", issues.first.message
+  end
+
+  test "reports a send Meta accepted that no status followed, after 10 minutes" do
+    create(:message_attempt, message: @message, status: "accepted", created_at: 11.minutes.ago)
+    create(:message_attempt, message: create(:outbound_message, phone_line: @line, channel: :whatsapp), status: "sent", created_at: 11.minutes.ago)
+
+    assert_equal 1, issues_about("without any status webhook").size
+  end
+
+  test "reports a line where Meta switched WhatsApp off" do
+    @line.pause_whatsapp!("Meta error 190")
+
+    assert_equal 1, issues_about("WhatsApp switched off").size
+  end
+
+  test "warns at 80 % of the month's budget and errs at 100 %, emailing super admins once each" do
+    create(:user, role: "super_admin")
+    spend = WhatsappSpend.lock_for!(@line)
+    spend.update!(cents: 1700)
+
+    assert_emails 1 do
+      2.times { assert_equal :warning, issues_about("of the month's budget").sole.severity }
+    end
+
+    spend.update!(cents: 2000)
+    assert_emails 1 do
+      2.times { assert_equal :error, issues_about("paid sends stopped").sole.severity }
+    end
+  end
+
+  test "reports an SMS that took over a WhatsApp message but never reached its provider" do
+    @message.update_columns(channel: "sms", status: "unsent", updated_at: 3.minutes.ago,
+      provider_info: { "whatsapp_fallback" => { "at" => 3.minutes.ago.utc.iso8601 } })
+
+    assert_equal 1, issues_about("never handed to the SMS provider").size
   end
 end

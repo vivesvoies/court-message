@@ -105,4 +105,58 @@ class WhatsappRecipientTest < ActiveSupport::TestCase
     recipient.destroy!
     assert(contacts.all? { |contact| contact.reload.whatsapp_recipient_id.nil? })
   end
+
+  test "free replies need the window, and no stop since their last message" do
+    recipient = build(:whatsapp_recipient, last_inbound_at: 2.hours.ago)
+    assert(recipient.free_reply_possible?)
+
+    recipient.stopped_at = 1.hour.ago
+    assert_not(recipient.free_reply_possible?)
+
+    recipient.last_inbound_at = 1.minute.ago
+    assert(recipient.free_reply_possible?, "they wrote again after the stop")
+  end
+
+  test "a stop is ticked and unticked by an agent" do
+    agent = create(:user)
+    recipient = create(:whatsapp_recipient, phone_line: @line)
+
+    recipient.stop!(by: agent)
+    assert_equal(agent, recipient.reload.stopped_by)
+    stopped_at = recipient.stopped_at
+    recipient.stop!(by: create(:user))
+    assert_equal([ agent, stopped_at ], [ recipient.reload.stopped_by, recipient.stopped_at ], "the first stop stays")
+
+    recipient.unstop!
+    assert_not(recipient.reload.stopped?)
+    assert_nil(recipient.stopped_by)
+  end
+
+  test "an advisor's tick is an agreement from the desk, never over the person's own" do
+    advisor = create(:user)
+    recipient = create(:whatsapp_recipient, phone_line: @line)
+
+    recipient.opt_in_at_desk!(by: advisor)
+    assert(recipient.reload.desk_opt_in?)
+    assert_equal(advisor, recipient.opted_in_by)
+    recipient.withdraw_desk_opt_in!
+    assert_nil(recipient.reload.opted_in_at)
+
+    wrote = create(:whatsapp_recipient, phone_line: @line, opted_in_at: 1.day.ago, opt_in_source: "message")
+    wrote.opt_in_at_desk!(by: advisor)
+    wrote.withdraw_desk_opt_in!
+    assert_equal("message", wrote.reload.opt_in_source, "their own agreement is theirs")
+    assert(wrote.opted_in_at)
+  end
+
+  test "finds or creates a contact's person on a line, by the contact's number" do
+    contact = create(:contact, phone: "+33639980042")
+
+    recipient = WhatsappRecipient.transaction { WhatsappRecipient.lock_for_contact!(contact, @line) }
+
+    assert_equal("+33639980042", recipient.phone)
+    assert_equal(recipient, contact.reload.whatsapp_recipient)
+    assert_equal(recipient, WhatsappRecipient.for_contact(contact, @line))
+    assert_nil(WhatsappRecipient.for_contact(contact, create(:phone_line)), "another line, another person")
+  end
 end
