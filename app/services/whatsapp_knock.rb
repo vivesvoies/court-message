@@ -188,7 +188,8 @@ module WhatsappKnock
       WhatsappWebhook.report_quietly(e, message_id: message.id)
     end
     lost_knocks(now).find_each do |message|
-      counts[:sms] += 1 if WhatsappFallback.take_over!(message, attempt: nil, reason: :knock_not_sent)
+      # Only while still held: a tap may have released it since it was read.
+      counts[:sms] += 1 if WhatsappFallback.take_over!(message, attempt: nil, reason: :knock_not_sent, held: true)
     rescue StandardError => e
       counts[:failed] += 1
       WhatsappWebhook.report_quietly(e, message_id: message.id)

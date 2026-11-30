@@ -474,6 +474,18 @@ class WhatsappKnockTest < ActiveSupport::TestCase
     assert_not second.knock_untapped?
   end
 
+  test "the sweep never hands to SMS a message without a knock that a tap released after the sweep read it" do
+    message = held_message(@conversation)
+    travel 11.minutes
+    stale = Message.where(id: message.id).to_a
+    WhatsappKnock.release!(@recipient)
+
+    WhatsappKnock.stub(:lost_knocks, Message.where(id: stale.map(&:id))) do
+      assert_empty WhatsappKnock.sweep!
+    end
+    assert message.reload.whatsapp_channel?
+  end
+
   test "a held message whose knock never left goes by SMS after 10 minutes" do
     message = held_message(@conversation)
 

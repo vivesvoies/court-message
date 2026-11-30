@@ -37,19 +37,21 @@ module WhatsappFallback
   TAKEABLE_STATUSES = %w[unsent submitted].freeze
 
   # Returns :sms when SMS took over, :undelivered when the person's SMS are
-  # refused, nil when the message had already moved on.
-  def self.take_over!(message, attempt:, reason:, statuses: TAKEABLE_STATUSES)
+  # refused, nil when the message had already moved on. `held: true`
+  # matches the message only while it is still held (a take-over decided
+  # on a held message without a knock, which a tap may release meanwhile).
+  def self.take_over!(message, attempt:, reason:, statuses: TAKEABLE_STATUSES, held: false)
     now = Time.current
     contact = message.conversation.contact
     fallback = { "at" => now.utc.iso8601, "attempt_id" => attempt&.id, "reason" => reason.to_s,
                  "code" => attempt&.error_code }.compact
 
     outcome = if message.media?
-      undeliver(message, attempt, fallback.merge("no_sms" => "media"), now, statuses, status: "failed") && :undelivered
+      undeliver(message, attempt, fallback.merge("no_sms" => "media"), now, statuses, held, status: "failed") && :undelivered
     elsif contact.sms_refused?
-      undeliver(message, attempt, fallback.merge("sms_refused" => true), now, statuses) && :undelivered
+      undeliver(message, attempt, fallback.merge("sms_refused" => true), now, statuses, held) && :undelivered
     else
-      switch_to_sms(message, attempt, fallback, now, statuses) && :sms
+      switch_to_sms(message, attempt, fallback, now, statuses, held) && :sms
     end
     return nil unless outcome
 
@@ -79,14 +81,15 @@ module WhatsappFallback
     :expired
   end
 
-  def self.still_whatsapp(message, attempt, statuses)
+  def self.still_whatsapp(message, attempt, statuses, held = false)
     scope = Message.where(id: message.id, channel: "whatsapp", status: statuses)
+    scope = scope.held if held
     return scope.held.where(provider_message_id: nil) if attempt&.kind == "knock"
 
     scope.where("provider_message_id IS NOT DISTINCT FROM ?", attempt&.provider_message_id)
   end
 
-  def self.switch_to_sms(message, attempt, fallback, now, statuses)
+  def self.switch_to_sms(message, attempt, fallback, now, statuses, held = false)
     # The SMS leaves by the line a new SMS of the team would take now: the
     # WhatsApp line's own gateway may be down, and its fallback line up.
     line = PhoneLine.route_for(message.conversation.team)
@@ -96,7 +99,7 @@ module WhatsappFallback
     # claims. Elsewhere OutboundMessagesService records both.
     submission = gateway ? { "reference" => SecureRandom.uuid, "at" => now.utc.iso8601 } : nil
     info = { "whatsapp_fallback" => fallback, "submission" => submission }.compact
-    still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, line&.id, info.to_json, now ]) == 1
+    still_whatsapp(message, attempt, statuses, held).update_all([ <<~SQL.squish, line&.id, info.to_json, now ]) == 1
       phone_line_id = ?, channel = 'sms', channel_pinned = true, provider_message_id = NULL, status = 'unsent', claimed_at = NULL, held_at = NULL,
       outbound_uuid = #{gateway ? 'gen_random_uuid()' : 'NULL'},
       provider_info = (COALESCE(provider_info, '{}'::jsonb) - 'submission') || ?::jsonb,
@@ -106,9 +109,9 @@ module WhatsappFallback
 
   # `failed` (Réessayer) for a file, which may go once the person writes
   # again; `undeliverable` for a person our SMS don't reach.
-  def self.undeliver(message, attempt, fallback, now, statuses, status: "undeliverable")
+  def self.undeliver(message, attempt, fallback, now, statuses, held = false, status: "undeliverable")
     info = { "whatsapp_fallback" => fallback }
-    still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, status, info.to_json, now ]) == 1
+    still_whatsapp(message, attempt, statuses, held).update_all([ <<~SQL.squish, status, info.to_json, now ]) == 1
       status = ?::message_status, held_at = NULL, provider_info = COALESCE(provider_info, '{}'::jsonb) || ?::jsonb, updated_at = ?
     SQL
   end
