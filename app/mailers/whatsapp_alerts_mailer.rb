@@ -25,6 +25,14 @@ class WhatsappAlertsMailer < ApplicationMailer
     mail(to: recipients, subject: "Court-message : #{subject} (#{@line_phone})")
   end
 
+  # A template stopped being usable: Meta paused, rejected or disabled
+  # it, or files it under another category than utility.
+  def template_stopped(template:)
+    @template = template
+    @lines = PhoneLine.where(whatsapp_business_account_id: template.whatsapp_business_account_id).pluck(:phone)
+    mail(to: recipients, subject: "Court-message : le modèle WhatsApp « #{template.name} » n’est plus utilisé")
+  end
+
   private
 
   def recipients
