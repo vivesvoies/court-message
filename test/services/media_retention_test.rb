@@ -45,7 +45,7 @@ class MediaRetentionTest < ActiveSupport::TestCase
     fetched(at: 4.months.ago)
 
     assert_output(/1 file\(s\) deleted after 3 months/) { Rails.application.load_tasks unless Rake::Task.task_defined?("whatsapp:purge_media"); Rake::Task["whatsapp:purge_media"].execute }
-    assert_includes File.read(Rails.root.join("cron.json")), "rake whatsapp:purge_media"
-    assert_includes File.read(Rails.root.join("cron.json")), "*/10 * * * * bundle exec rake whatsapp:fetch_media"
+    assert_includes File.read(Rails.root.join("cron.json")), "bundle exec rake whatsapp:nightly"
+    assert_includes File.read(Rails.root.join("cron.json")), "*/10 * * * * bundle exec rake whatsapp:every_ten_minutes"
   end
 end
