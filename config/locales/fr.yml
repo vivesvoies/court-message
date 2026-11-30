@@ -169,8 +169,10 @@ fr:
       unread: "Non lu"
       mark_as_read: "Marquer comme lu"
       mark_as_unread: "Marquer comme non lu"
-      reply_before: "À répondre avant %{time}"
-      tomorrow_at: "demain %{time}"
+      window_open: "Fenêtre de discussion ouverte jusqu’à %{when}"
+      today_at: "aujourd’hui à %{time}"
+      tomorrow_at: "demain à %{time}"
+      day_at: "%{day} à %{time}"
     reach:
       sms_refused: "Nos SMS n’arrivent pas chez cette personne"
       stopped: "WhatsApp arrêté pour cette personne"

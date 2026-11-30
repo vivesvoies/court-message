@@ -18,7 +18,7 @@ class WhatsappTest < ApplicationSystemTestCase
 
     visit team_conversations_url(@team)
 
-    assert_selector "#conversation_#{conversation.id} .Conversation__cue", text: /\AÀ répondre avant \d+ h \d\d\z/
+    assert_selector "#conversation_#{conversation.id} .Conversation__cue", text: /\AFenêtre de discussion ouverte jusqu’à (aujourd’hui|demain) à \d+ h( \d\d)?\z/
     assert_no_selector "#conversation_#{conversation.id} .Conversation__cue", wait: 12
     assert_selector "#conversation_#{conversation.id} .Conversation__contact .WhatsappLogo"
   end

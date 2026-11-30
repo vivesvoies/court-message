@@ -121,7 +121,7 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     assert_select "#conversations .Conversation", count: 2
     assert_select "#conversation_#{sender.conversation.id}" do
       assert_select ".Conversation__contact svg.WhatsappLogo[aria-label=WhatsApp]"
-      assert_select ".Conversation__cue", text: "À répondre avant demain 10 h 12"
+      assert_select ".Conversation__cue", text: "Fenêtre de discussion ouverte jusqu’à demain à 10\u202fh\u202f12"
     end
     assert_select "#conversation_#{@unknown.conversation.id} .WhatsappLogo", count: 0
   end
