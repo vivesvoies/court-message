@@ -27,12 +27,12 @@ class WhatsappClient
   READ_TIMEOUT = 10
 
   # Failures while connecting, before the request reaches Meta. Only the
-  # connection is guarded by them: once it is open, the same classes (a TLS
-  # EOF while reading, a reset) may come after Meta took the message.
+  # connection is guarded by them: once it is open, any failure (a TLS EOF
+  # while reading, a reset, a malformed answer) may come after Meta took
+  # the message.
   NOT_SENT_ERRORS = [
     Net::OpenTimeout, SocketError, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ENETUNREACH, OpenSSL::SSL::SSLError
   ].freeze
-  NETWORK_ERRORS = [ Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, EOFError ].freeze
 
   # `setup`: our configuration is missing (no token, no number id): every
   # send on the line would meet it.
@@ -74,7 +74,9 @@ class WhatsappClient
 
     begin
       read(http.request(request("/#{API_VERSION}/#{phone_number_id}/messages", { messaging_product: "whatsapp" }.merge(payload))))
-    rescue *NETWORK_ERRORS => e
+    rescue StandardError => e
+      # Anything once the request may be out (a reset, a TLS EOF, a
+      # malformed answer): Meta may have the message.
       Answer.new(outcome: :undetermined, error_title: e.class.name)
     ensure
       http.finish if http.started?

@@ -73,7 +73,8 @@ class WhatsappClientTest < ActiveSupport::TestCase
       FakeHttp.new { raise Errno::ECONNRESET },
       # Since OpenSSL 3, a TLS EOF while reading the answer is an SSLError.
       FakeHttp.new { raise OpenSSL::SSL::SSLError, "SSL_read: unexpected eof" },
-      FakeHttp.new { raise Errno::ECONNREFUSED }
+      FakeHttp.new { raise Errno::ECONNREFUSED },
+      FakeHttp.new { raise Net::HTTPBadResponse, "wrong status line" }
     ].each do |http|
       assert send_with(http).undetermined?
     end
