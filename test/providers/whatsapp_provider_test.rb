@@ -142,6 +142,16 @@ class WhatsappProviderTest < ActiveSupport::TestCase
     assert_equal "refused", @message.attempts.sole.status, "nothing left: no pending attempt to hold it"
   end
 
+  test "a missing token switches WhatsApp off on the line, and SMS takes over: « Réessayer » would only fail again" do
+    no_token = WhatsappClient::Answer.new(outcome: :not_sent, setup: true, error_title: "WHATSAPP_ACCESS_TOKEN is not set")
+
+    result = submit(@message, no_token)
+
+    assert_equal :sms, result.fallback
+    assert @line.reload.whatsapp_paused_at
+    assert_match "WHATSAPP_ACCESS_TOKEN", @line.whatsapp_paused_reason
+  end
+
   test "a person our SMS don't reach: a refusal ends « Message non distribué », and the conversation unread" do
     @contact.update_columns(sms_refused_at: Time.current)
     @conversation.update!(read: true)

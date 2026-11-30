@@ -217,7 +217,12 @@ class WhatsappProvider
       error_details: (answer.details || {}).merge("title" => WhatsappClient.scrubbed(answer.error_title), "outcome" => answer.outcome.to_s))
     WhatsappSpend.release!(message.phone_line_id, WhatsappSpend.month_of(attempt.created_at)) if attempt.price_cents.to_f.positive?
 
-    kind = answer.not_sent? ? :not_sent : MetaErrors.kind(answer.error_code)
+    # Missing configuration fails every send on the line: as Meta's account
+    # errors, it switches the line off and SMS takes over.
+    kind = if answer.setup then :account
+    elsif answer.not_sent? then :not_sent
+    else MetaErrors.kind(answer.error_code)
+    end
     MetaErrors.report(message, attempt, kind)
     case kind
     when :person

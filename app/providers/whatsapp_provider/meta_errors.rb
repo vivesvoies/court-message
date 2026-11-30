@@ -36,7 +36,7 @@ class WhatsappProvider::MetaErrors
 
     case kind
     when :account
-      paused = line&.pause_whatsapp!("Meta error #{code}")
+      paused = line&.pause_whatsapp!(code ? "Meta error #{code}" : "WhatsApp setup: #{attempt.error_details&.dig('title')}")
       Sentry.capture_message("WhatsApp refused a send for the whole line", level: :error,
         fingerprint: [ "whatsapp-account-error", code.to_s ], extra: { phone_line_id: line&.id, code:, paused: })
       notify(line, code, kind, paused:) if paused

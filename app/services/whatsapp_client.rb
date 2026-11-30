@@ -26,14 +26,17 @@ class WhatsappClient
   OPEN_TIMEOUT = 3
   READ_TIMEOUT = 10
 
-  # Failures that strike before the request reaches Meta.
+  # Failures while connecting, before the request reaches Meta. Only the
+  # connection is guarded by them: once it is open, the same classes (a TLS
+  # EOF while reading, a reset) may come after Meta took the message.
   NOT_SENT_ERRORS = [
     Net::OpenTimeout, SocketError, Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ENETUNREACH, OpenSSL::SSL::SSLError
   ].freeze
-  # Any other network failure may come after Meta took the message.
   NETWORK_ERRORS = [ Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError, EOFError ].freeze
 
-  Answer = Struct.new(:outcome, :wamid, :error_code, :error_title, :http_status, :details, keyword_init: true) do
+  # `setup`: our configuration is missing (no token, no number id): every
+  # send on the line would meet it.
+  Answer = Struct.new(:outcome, :wamid, :error_code, :error_title, :http_status, :details, :setup, keyword_init: true) do
     def accepted? = outcome == :accepted
     def refused? = outcome == :refused
     def not_sent? = outcome == :not_sent
@@ -59,20 +62,28 @@ class WhatsappClient
   # POSTs a message (`payload`, without messaging_product) from a line's
   # WhatsApp number.
   def send_message(phone_number_id:, payload:)
-    return Answer.new(outcome: :not_sent, error_title: "WHATSAPP_ACCESS_TOKEN is not set") unless @token
-    return Answer.new(outcome: :not_sent, error_title: "the line has no WhatsApp phone number id") if phone_number_id.blank?
+    return Answer.new(outcome: :not_sent, setup: true, error_title: "WHATSAPP_ACCESS_TOKEN is not set") unless @token
+    return Answer.new(outcome: :not_sent, setup: true, error_title: "the line has no WhatsApp phone number id") if phone_number_id.blank?
 
-    response = post("/#{API_VERSION}/#{phone_number_id}/messages", { messaging_product: "whatsapp" }.merge(payload))
-    read(response)
-  rescue *NOT_SENT_ERRORS => e
-    Answer.new(outcome: :not_sent, error_title: e.class.name)
-  rescue *NETWORK_ERRORS => e
-    Answer.new(outcome: :undetermined, error_title: e.class.name)
+    http = connection
+    begin
+      http.start
+    rescue *NOT_SENT_ERRORS => e
+      return Answer.new(outcome: :not_sent, error_title: e.class.name)
+    end
+
+    begin
+      read(http.request(request("/#{API_VERSION}/#{phone_number_id}/messages", { messaging_product: "whatsapp" }.merge(payload))))
+    rescue *NETWORK_ERRORS => e
+      Answer.new(outcome: :undetermined, error_title: e.class.name)
+    ensure
+      http.finish if http.started?
+    end
   end
 
   private
 
-  def post(path, body)
+  def connection
     http = Net::HTTP.new(HOST, 443)
     http.use_ssl = true
     http.open_timeout = OPEN_TIMEOUT
@@ -81,12 +92,15 @@ class WhatsappClient
     # Net::HTTP retries an idempotent request once on its own; a POST is
     # not idempotent, and a second try must never happen behind our back.
     http.max_retries = 0
+    http
+  end
 
+  def request(path, body)
     request = Net::HTTP::Post.new(path)
     request["Authorization"] = "Bearer #{@token}"
     request["Content-Type"] = "application/json"
     request.body = body.to_json
-    http.request(request)
+    request
   end
 
   def read(response)

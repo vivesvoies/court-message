@@ -6,8 +6,20 @@ class WhatsappClientTest < ActiveSupport::TestCase
     attr_accessor :use_ssl, :open_timeout, :read_timeout, :write_timeout, :max_retries
     attr_reader :last_request
 
-    def initialize(&answer)
+    def initialize(connect: nil, &answer)
+      @connect = connect
       @answer = answer
+    end
+
+    def start
+      raise @connect if @connect
+      @started = true
+    end
+
+    def started? = @started
+
+    def finish
+      @started = false
     end
 
     def request(request)
@@ -58,7 +70,10 @@ class WhatsappClientTest < ActiveSupport::TestCase
       FakeHttp.new { http_response(Net::HTTPInternalServerError, "500", "") },
       FakeHttp.new { http_response(Net::HTTPOK, "200", "{}") },
       FakeHttp.new { raise Net::ReadTimeout },
-      FakeHttp.new { raise Errno::ECONNRESET }
+      FakeHttp.new { raise Errno::ECONNRESET },
+      # Since OpenSSL 3, a TLS EOF while reading the answer is an SSLError.
+      FakeHttp.new { raise OpenSSL::SSL::SSLError, "SSL_read: unexpected eof" },
+      FakeHttp.new { raise Errno::ECONNREFUSED }
     ].each do |http|
       assert send_with(http).undetermined?
     end
@@ -66,14 +81,16 @@ class WhatsappClientTest < ActiveSupport::TestCase
 
   test "a request that never reached Meta is not sent" do
     [ Net::OpenTimeout, Errno::ECONNREFUSED, SocketError, OpenSSL::SSL::SSLError ].each do |error|
-      assert send_with(FakeHttp.new { raise error }).not_sent?, error.name
+      assert send_with(FakeHttp.new(connect: error) { flunk "no request without a connection" }).not_sent?, error.name
     end
   end
 
   test "without a token nothing is called" do
     http = FakeHttp.new { flunk "no request without a token" }
 
-    assert send_with(http, token: nil).not_sent?
+    answer = send_with(http, token: nil)
+    assert answer.not_sent?
+    assert answer.setup, "a line problem, not this message's"
     assert_nil http.last_request
   end
 
