@@ -139,6 +139,32 @@ class MessagesKnockControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ message ], @line.sms_gateway.claim_messages!.to_a
   end
 
+  test "« Envoyer par SMS » works for a message that waits behind another one's knock" do
+    client = FakeClient.new
+    first = send_knock(client:, content: "Premier message")
+    second = send_knock(client:, content: "Second message")
+    assert_equal 1, client.calls.size
+    travel 25.hours
+
+    post send_by_sms_message_url(second), as: :turbo_stream
+
+    assert_response :success
+    assert second.reload.sms_channel?
+    assert first.reload.held?
+  end
+
+  test "a knock whose answer was lost is settled once SMS took over every word behind it" do
+    message = send_knock(client: FakeClient.new(:undetermined))
+    attempt = message.attempts.sole
+    assert attempt.pending?
+    travel 25.hours
+
+    post send_by_sms_message_url(message), as: :turbo_stream
+
+    assert message.reload.sms_channel?
+    assert_equal "abandoned", attempt.reload.status
+  end
+
   test "a tap that came first wins over « Envoyer par SMS »" do
     message = send_knock
     travel 25.hours

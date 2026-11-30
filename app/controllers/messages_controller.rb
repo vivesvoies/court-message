@@ -113,8 +113,14 @@ class MessagesController < ApplicationController
       # Not tapped after a day: the agent may send the words by SMS. A tap
       # that released them first wins (take_over! matches a held message
       # only).
-      attempt = @message.attempts.find_by(id: @message.knock_attempt_id, kind: "knock")
-      WhatsappFallback.take_over!(@message, attempt:, reason: :agent) if attempt && @message.knock_untapped?
+      # A message that joined another one's knock waits behind that
+      # message's attempt.
+      Message.transaction do
+        attempt = MessageAttempt.lock.find_by(id: @message.knock_attempt_id, kind: "knock")
+        next unless attempt && @message.knock_untapped?
+
+        WhatsappFallback.take_over!(@message, attempt:, reason: :agent).tap { WhatsappKnock.settle_lost!(attempt) }
+      end
     elsif @message.delivery_unconfirmed? && @message.provider_message_id
       attempt = @message.attempts.find_by(provider_message_id: @message.provider_message_id)
       WhatsappFallback.take_over!(@message, attempt:, reason: :agent) if attempt

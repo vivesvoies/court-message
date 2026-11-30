@@ -149,10 +149,29 @@ module WhatsappKnock
   # Returns what happened to the attempt's own message.
   def self.fall_back!(attempt, reason:)
     message = attempt.message
-    WhatsappRecipient.for_contact(message.conversation.contact, message.phone_line)&.lock!
+    lock_recipient(message)
     behind = Message.held.where("provider_info->'held'->>'knock_attempt_id' = ?", attempt.id.to_s).order(:id).to_a
     outcomes = behind.to_h { |held| [ held.id, WhatsappFallback.take_over!(held, attempt:, reason:) ] }
     outcomes[message.id]
+  end
+
+  # The person the knock went to, row-locked. Its own message may have gone
+  # by SMS since (« Envoyer par SMS »): the line is then the team's
+  # WhatsApp line, not the SMS one.
+  def self.lock_recipient(message)
+    line = message.whatsapp_channel? ? message.phone_line : PhoneLine.whatsapp_line_for(message.conversation.team)
+    WhatsappRecipient.for_contact(message.conversation.contact, line)&.lock!
+  end
+
+  # A knock whose answer was lost stays pending: once nothing is held
+  # behind it any more (SMS took the words over), nothing will settle it,
+  # so it is settled here, as « Réessayer » settles one. A late webhook
+  # still lands on it. Call with the attempt locked.
+  def self.settle_lost!(attempt)
+    return unless attempt&.kind == "knock" && attempt.pending?
+    return if Message.held.exists?(["provider_info->'held'->>'knock_attempt_id' = ?", attempt.id.to_s])
+
+    attempt.update!(status: "abandoned")
   end
 
   # Every 10 minutes: what a job or a crash left. Returns counts.
