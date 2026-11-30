@@ -186,7 +186,8 @@ class MessagesController < ApplicationController
   # submissions at once see each other.
   def save_once
     token = params.dig(:message, :client_token).to_s
-    return @message.save unless @message.media? && token.match?(/\A[0-9a-f-]{36}\z/)
+    # A reminder too: a paid template, and words the person reads twice.
+    return @message.save unless (@message.media? || @message.team_template_id) && token.match?(/\A[0-9a-f-]{36}\z/)
 
     Message.transaction do
       Message.connection.execute(Message.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtext(?))", "message-form-#{token}" ]))
@@ -195,7 +196,7 @@ class MessagesController < ApplicationController
         next :already_sent
       end
 
-      @message.provider_info = @message.provider_info.merge("client_token" => token)
+      @message.provider_info = (@message.provider_info || {}).merge("client_token" => token)
       @message.save
     end
   end

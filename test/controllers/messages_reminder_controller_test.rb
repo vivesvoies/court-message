@@ -140,4 +140,18 @@ class MessagesReminderControllerTest < ActionDispatch::IntegrationTest
     get new_message_url(conversation_id: @conversation.id)
     assert_select ".MessageForm__modeles[hidden]", 1, "a person we text: the text box first, the modèles one click away"
   end
+
+  test "the same form sent twice sends the reminder once" do
+    client = FakeClient.new
+    token = SecureRandom.uuid
+    WhatsappClient.stub(:new, client) do
+      2.times do
+        post messages_url, params: { message: { conversation_id: @conversation.id, team_template_id: @team_template.id,
+                                                client_token: token, fields: fields } }, as: :turbo_stream
+      end
+    end
+
+    assert_equal 1, Message.where(team_template: @team_template).count
+    assert_equal 1, client.calls.size
+  end
 end
