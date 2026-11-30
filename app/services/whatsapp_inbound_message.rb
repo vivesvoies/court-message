@@ -1,0 +1,160 @@
+# One message a person sent to our number on WhatsApp (an item of a
+# webhook's `messages`), taken to its conversation. Runs inside the item's
+# transaction (WhatsappWebhook) and reports what happened:
+#
+# - :saved: in the contact's conversation (or « Expéditeurs inconnus »),
+#   marked unread, broadcast as an SMS would be;
+# - :duplicate: Meta sent this wamid before; nothing is created;
+# - :ignored: from a person every team that knows them blocked;
+# - :forwarded: nobody to receive it (a line without a reception team, a
+#   sender without a number nobody knows), emailed to super admins;
+# - :system: a notice from WhatsApp (number or BSUID changed), logged.
+#
+# The person's WhatsApp facts (WhatsappRecipient) are recorded first, under
+# their row lock, whatever the outcome: their message opens the 24-hour
+# window and, the first time, is their agreement to hear from us there.
+# Nothing is ever sent back.
+#
+# Media are not fetched yet: the bubble says what came (« Photo en cours de
+# réception… ») and provider_info keeps the media id for the fetch.
+class WhatsappInboundMessage
+  # What the thread shows for each type, the text aside. The person's own
+  # words (a caption, a button's label) come after it.
+  PLACEHOLDERS = {
+    "image" => "Photo en cours de réception…",
+    "sticker" => "Message d’un type non pris en charge (autocollant).",
+    "location" => "Message d’un type non pris en charge (position).",
+    "contacts" => "Message d’un type non pris en charge (fiche contact).",
+    "reaction" => "Message d’un type non pris en charge (réaction).",
+    "order" => "Message d’un type non pris en charge (commande)."
+  }.freeze
+  UNSUPPORTED = "Message d’un type non pris en charge.".freeze
+  # What was refused goes in the parenthesis: « Fichier non accepté (vidéo) ».
+  def self.file_refused(what = nil)
+    "Fichier non accepté#{" (#{what})" if what.present?}\u00a0: demandez un PDF ou une photo."
+  end
+
+  attr_reader :message, :outcome
+
+  def initialize(line:, item:, contacts: nil)
+    @line = line
+    @item = item
+    @profile = profile_for(Array(contacts))
+  end
+
+  def call
+    wamid = @item["id"].to_s
+    raise ArgumentError, "WhatsApp message without an id" if wamid.blank?
+    return @outcome = system_notice if @item["type"] == "system"
+
+    recipient = WhatsappRecipient.lock_for_inbound!(phone_line: @line, bsuid:, phone:)
+    # Under the person's lock: a second delivery of this message, processed
+    # at the same time, waits here and then finds the first one's row.
+    return @outcome = :duplicate if Message.exists?(provider_message_id: wamid)
+
+    recipient.record_inbound!(at: sent_at, profile_name: @profile&.dig("profile", "name"))
+
+    route = InboundRouting.new(from: phone, phone_line: @line, whatsapp_recipient: recipient).route
+    @outcome = case route.outcome
+    when :contact, :new_contact then save(route.contact, recipient, wamid)
+    when :blocked then :ignored
+    else forward(route.outcome)
+    end
+  end
+
+  # What the bubble says.
+  def content
+    case type
+    when "text" then @item.dig("text", "body").to_s.presence || UNSUPPORTED
+    when "button" then @item.dig("button", "text").presence || UNSUPPORTED
+    when "interactive" then interactive_reply_title || UNSUPPORTED
+    when "image" then with_caption(PLACEHOLDERS["image"])
+    when "audio" then @item.dig("audio", "voice") == false ? "Fichier audio en cours de réception…" : "Message vocal en cours de réception…"
+    when "document" then document
+    when "video" then with_caption(self.class.file_refused("vidéo"))
+    else PLACEHOLDERS.fetch(type, UNSUPPORTED)
+    end
+  end
+
+  private
+
+  def type = @item["type"].to_s
+
+  def bsuid = @item["from_user_id"].presence || @profile&.dig("user_id").presence
+
+  def phone = @item["from"].presence || @profile&.dig("wa_id").presence
+
+  # Meta's time for the message, which may come late (a retry): the window
+  # counts from it, not from our reception.
+  def sent_at
+    seconds = Integer(@item["timestamp"].to_s, exception: false)
+    seconds ? Time.zone.at(seconds) : Time.current
+  end
+
+  # The entry of the webhook's `contacts` that describes this sender.
+  def profile_for(contacts)
+    contacts.find { |contact| contact.is_a?(Hash) && contact["user_id"].present? && contact["user_id"] == @item["from_user_id"] } ||
+      contacts.find { |contact| contact.is_a?(Hash) && contact["wa_id"].present? && contact["wa_id"] == @item["from"] } ||
+      (contacts.first if contacts.one? && contacts.first.is_a?(Hash))
+  end
+
+  def interactive_reply_title
+    interactive = @item["interactive"] || {}
+    (interactive["button_reply"] || interactive["list_reply"] || {})["title"].presence
+  end
+
+  def with_caption(text)
+    caption = @item.dig(type, "caption").to_s.strip
+    # Non-breaking spaces: the bubble never wraps before the colon or inside « ».
+    caption.present? ? "#{text} Légende\u00a0: «\u00a0#{caption}\u00a0»" : text
+  end
+
+  def document
+    filename = @item.dig("document", "filename").to_s.strip
+    if @item.dig("document", "mime_type") == "application/pdf"
+      with_caption(filename.present? ? "Document\u00a0: #{filename}" : "Document PDF en cours de réception…")
+    else
+      with_caption(filename.present? ? self.class.file_refused(filename) : self.class.file_refused)
+    end
+  end
+
+  def save(contact, recipient, wamid)
+    contact.save! if contact.new_record?
+    # The first person a contact is linked to stays: a number now under
+    # another BSUID is checked by a human (see WhatsappRecipient).
+    contact.update_columns(whatsapp_recipient_id: recipient.id) if contact.whatsapp_recipient_id.nil?
+    conversation = contact.find_or_create_conversation!
+    @message = Message.create!(
+      sender: contact, conversation:, content:, status: :inbound, channel: :whatsapp,
+      phone_line: @line, provider_message_id: wamid, provider_info: provider_info
+    )
+    conversation.mark_as_unread!
+    :saved
+  end
+
+  # What support and later features need: Meta's time, the reminder a tap
+  # answers (context.id) and its button's payload, the media id to fetch.
+  def provider_info
+    { "channel" => "whatsapp", "timestamp" => sent_at.iso8601, "type" => type,
+      "message" => @item.except("text") }
+  end
+
+  # Sent inside the item's transaction: if it fails, the item fails and the
+  # sweep tries again, rather than losing the message.
+  def forward(reason)
+    SystemMessagesMailer.inbound(
+      sender: phone ? PhonyRails.normalize_number(phone) : (@profile&.dig("profile", "name") || bsuid).to_s,
+      text: content, reason:, line_phone: @line.phone, received_at: sent_at.iso8601, channel: "whatsapp"
+    ).deliver_now
+    :forwarded
+  end
+
+  # A number or BSUID change. Never applied by itself (a number may now be
+  # someone else's): logged for a human, the raw event kept.
+  def system_notice
+    Rails.logger.warn("WhatsApp system notice #{@item.dig('system', 'type').inspect} on line #{@line.id}")
+    Sentry.capture_message("WhatsApp system notice", level: :warning,
+      fingerprint: [ "whatsapp-system-notice" ], extra: { system_type: @item.dig("system", "type"), phone_line_id: @line.id })
+    :system
+  end
+end

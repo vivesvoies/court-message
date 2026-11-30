@@ -192,4 +192,27 @@ class ConversationsControllerTest < ActionDispatch::IntegrationTest
 
     assert_equal with_two, queries_for_get(team_conversations_url(@team))
   end
+
+  test "tells WhatsApp messages apart by their colour and logo, never by the word" do
+    conversation = create(:conversation, contact: @contact)
+    whatsapp = create(:inbound_message, sender: @contact, conversation:, channel: :whatsapp, content: "Bonjour")
+    sms = create(:inbound_message, sender: @contact, conversation:, content: "Bonsoir")
+
+    get team_conversation_url(@team, conversation)
+
+    assert_select "#message_#{whatsapp.id}.Message--whatsapp .Message__metadata svg.WhatsappLogo"
+    assert_select "#message_#{sms.id}.Message--sms .WhatsappLogo", count: 0
+    assert_select "#messages", text: /WhatsApp/, count: 0
+  end
+
+  test "should load the conversation list in as many queries with WhatsApp conversations" do
+    create_list(:conversation, 2, team: @team)
+    with_two = queries_for_get(team_conversations_url(@team))
+    2.times do
+      contact = create(:contact, team: @team, whatsapp_recipient: create(:whatsapp_recipient))
+      create(:inbound_message, sender: contact, conversation: contact.find_or_create_conversation!, channel: :whatsapp)
+    end
+
+    assert_equal with_two, queries_for_get(team_conversations_url(@team))
+  end
 end

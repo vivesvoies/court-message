@@ -1,7 +1,7 @@
 <%# Locals: wrap_in: tag to wrap the message into. Defaults to :li. Could be :div. %>
 <% tag = (defined?(wrap_in) && wrap_in.present?) ? wrap_in : :li %>
 
-<%= content_tag tag, id: dom_id(message), class: "Message Message--#{message.status} Message--#{message.direction}" do %>
+<%= content_tag tag, id: dom_id(message), class: "Message Message--#{message.status} Message--#{message.direction} Message--#{message.channel}" do %>
   <div class="Message__sender">
     <%= message.sender %>
   </div>
@@ -10,6 +10,7 @@
   </div>
   <div class="Message__metadata">
     <div class="Message__timestamp">
+      <%= whatsapp_logo if message.whatsapp_channel? %>
       <%= time_stamp_for message.created_at %>
     </div>
     <% if (status = message_status_label(message)) %>

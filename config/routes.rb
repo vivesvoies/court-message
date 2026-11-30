@@ -55,6 +55,11 @@ Rails.application.routes.draw do
     post "outbound_messages", to: "statuses#create", as: :statuses
   end
 
+  # Webhooks Meta calls for WhatsApp: GET is its subscription check. This URL
+  # is set in the Meta app's dashboard: keep it.
+  get "webhooks/whatsapp", to: "webhooks/whatsapp#show", as: :whatsapp_webhook
+  post "webhooks/whatsapp", to: "webhooks/whatsapp#create"
+
   # API polled by our own SMS gateways (SIM modems), token-authenticated.
   namespace :gateway do
     namespace :v1 do

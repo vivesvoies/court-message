@@ -30,6 +30,9 @@
 
   --outbound-message-bg: var(--color-peach);
   --inbound-message-bg: var(--color-latte);
+  // WhatsApp messages: a soft green, told apart from SMS without a word.
+  --whatsapp-outbound-message-bg: #d7eedb;
+  --whatsapp-inbound-message-bg: #e9efea;
   --text-secondary: var(--color-black);
   --messages-bg: var(--color-white);
   --message-box-bg: var(--color-white-transparentish);

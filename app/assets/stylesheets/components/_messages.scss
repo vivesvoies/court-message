@@ -59,6 +59,25 @@
     background: var(--outbound-message-bg);
     border-top-right-radius: 0;
   }
+
+  .Message--inbound.Message--whatsapp & {
+    background: var(--whatsapp-inbound-message-bg);
+  }
+
+  .Message--outbound.Message--whatsapp & {
+    background: var(--whatsapp-outbound-message-bg);
+  }
+}
+
+// The small WhatsApp glyph, before the time of a WhatsApp message and after
+// a contact's name in the lists.
+.WhatsappLogo {
+  flex: none;
+  vertical-align: -2px;
+}
+
+.Message__timestamp .WhatsappLogo {
+  margin-right: .15rem;
 }
 
 .Message__sender,

@@ -106,4 +106,33 @@ class UnknownSendersControllerTest < ActionDispatch::IntegrationTest
     assert_select ".ContactEdit__unknown-hint"
     assert_select "button", text: "Supprimer le contact", count: 0
   end
+
+  test "lists an unknown WhatsApp sender with the logo and until when to answer" do
+    recipient = create(:whatsapp_recipient, profile_name: "Samira H.")
+    sender = create(:contact, :with_conversation, team: @team, name: nil, origin: :inbound, phone: "+33639980003",
+      whatsapp_recipient: recipient)
+    travel_to Time.zone.local(2026, 11, 30, 10, 12) do
+      create(:inbound_message, sender:, conversation: sender.conversation, channel: :whatsapp,
+        provider_info: { "timestamp" => Time.current.iso8601 })
+
+      get team_conversations_url(@team, show: "unknown")
+    end
+
+    assert_select "#conversations .Conversation", count: 2
+    assert_select "#conversation_#{sender.conversation.id}" do
+      assert_select ".Conversation__contact svg.WhatsappLogo[aria-label=WhatsApp]"
+      assert_select ".Conversation__cue", text: "À répondre avant demain 10 h 12"
+    end
+    assert_select "#conversation_#{@unknown.conversation.id} .WhatsappLogo", count: 0
+  end
+
+  test "suggests an unknown WhatsApp sender's profile name when naming them" do
+    recipient = create(:whatsapp_recipient, profile_name: "Samira H.")
+    @unknown.update!(whatsapp_recipient: recipient)
+
+    get edit_team_contact_url(@team, @unknown)
+
+    assert_select "input[name='contact[name]'][value='Samira H.']"
+    assert_select "p", text: "Nom affiché sur WhatsApp : « Samira H. ». Vérifiez-le avec la personne."
+  end
 end

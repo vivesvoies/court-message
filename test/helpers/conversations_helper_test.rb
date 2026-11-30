@@ -1,6 +1,6 @@
 require "test_helper"
 
-class ConversationsHelperTest < ActiveSupport::TestCase
+class ConversationsHelperTest < ActionView::TestCase
   include ConversationsHelper
 
   def test_last_message_extract_for
@@ -27,5 +27,41 @@ class ConversationsHelperTest < ActiveSupport::TestCase
     assert_equal(last_message_class_for(empty_convo), "Conversation__sub--empty")
     assert_equal(last_message_class_for(last_outbound), "Conversation__sub--outbound")
     assert_equal(last_message_class_for(last_inbound), "Conversation__sub--inbound")
+  end
+
+  def whatsapp_conversation(sent_at:, direction: :inbound)
+    conversation = create(:conversation)
+    attributes = { conversation:, channel: :whatsapp, provider_info: { "timestamp" => sent_at.iso8601 } }
+    if direction == :inbound
+      create(:inbound_message, sender: conversation.contact, **attributes)
+    else
+      create(:outbound_message, **attributes)
+    end
+    conversation.reload
+  end
+
+  def test_whatsapp_reply_cue_for_says_until_when_to_answer
+    now = Time.zone.local(2026, 11, 30, 13, 0)
+    yesterday = whatsapp_conversation(sent_at: Time.zone.local(2026, 11, 29, 14, 5))
+    today = whatsapp_conversation(sent_at: Time.zone.local(2026, 11, 30, 9, 41))
+
+    assert_includes whatsapp_reply_cue_for(yesterday, now:), "À répondre avant 14 h 05"
+    assert_includes whatsapp_reply_cue_for(today, now:), "À répondre avant demain 9 h 41"
+  end
+
+  def test_whatsapp_reply_cue_for_counts_from_metas_time_not_ours
+    late_retry = whatsapp_conversation(sent_at: 25.hours.ago)
+
+    assert_nil whatsapp_reply_cue_for(late_retry)
+  end
+
+  def test_whatsapp_reply_cue_for_only_while_the_person_has_the_last_word_on_whatsapp
+    answered = whatsapp_conversation(sent_at: 1.hour.ago, direction: :outbound)
+    sms = create(:conversation)
+    create(:inbound_message, sender: sms.contact, conversation: sms)
+
+    assert_nil whatsapp_reply_cue_for(answered)
+    assert_nil whatsapp_reply_cue_for(sms.reload)
+    assert_nil whatsapp_reply_cue_for(create(:conversation))
   end
 end

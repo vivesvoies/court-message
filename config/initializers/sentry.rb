@@ -5,6 +5,18 @@ Sentry.init do |config|
 
   config.breadcrumbs_logger = [ :active_support_logger, :http_logger ]
 
-  config.traces_sample_rate = 0.05
+  # WhatsApp rows are inserted with their values in the SQL text (insert,
+  # ON CONFLICT DO NOTHING): a breadcrumb would carry people's messages,
+  # names and numbers to Sentry with the next event.
+  config.before_breadcrumb = lambda do |breadcrumb, _hint|
+    sql = breadcrumb.data.is_a?(Hash) ? (breadcrumb.data[:sql] || breadcrumb.data["sql"]).to_s : ""
+    whatsapp = breadcrumb.category.to_s.start_with?("sql") && (sql + breadcrumb.message.to_s).include?("whatsapp_")
+    whatsapp ? nil : breadcrumb
+  end
+
+  # Spans carry SQL text too: WhatsApp's webhook is never traced.
+  config.traces_sampler = lambda do |context|
+    context.dig(:env, "PATH_INFO").to_s.start_with?("/webhooks/whatsapp") ? 0.0 : 0.05
+  end
   config.profiles_sample_rate = 0.05
 end
