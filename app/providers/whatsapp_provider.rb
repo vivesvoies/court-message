@@ -1,0 +1,249 @@
+# Sends a message on WhatsApp. `submit` is the only method that calls
+# Meta's messages endpoint (a test fails if another caller of
+# WhatsappClient#send_message appears): the walls against sending twice
+# and against spending live here, and nowhere else. Three steps, and no
+# lock held across the HTTP call:
+#
+# 1. One short transaction. Lock the person (WhatsappRecipient) and check
+#    they may be written to; lock the message and stop if it already has a
+#    pending attempt (the database also allows only one); for a paid send,
+#    check the kill switch and the cap per person, and reserve the price on
+#    the line's month (WhatsappSpend, locked). Insert the attempt,
+#    `pending`, with our reference. Commit.
+# 2. Call Meta, with that reference as biz_opaque_callback_data.
+# 3. Record Meta's answer on the attempt and the message, and decide in the
+#    same transaction what follows a refusal (MetaErrors): SMS takes over,
+#    or « Message non distribué » with « Réessayer ».
+#
+# What can go wrong, and what then:
+# - two clicks, two agents, a job run again: the second finds the pending
+#   attempt (or hits the unique index) and sends nothing;
+# - a crash after step 1, a timeout, or an answer we can't read: the
+#   attempt stays pending and the message unsent. Nothing automatic sends
+#   it again. Meta's `sent` webhook adopts it by our reference
+#   (WhatsappStatusUpdate); otherwise it is flagged after 10 minutes and
+#   only an agent's « Réessayer » sends again, under « Ce message est
+#   peut-être déjà parti. »;
+# - a stop ticked while the message leaves: the stop is read under the
+#   person's lock when the attempt is committed. A stop committed before
+#   that wins; one committed after lets this message go;
+# - a late or repeated answer: statuses rank on the attempt
+#   (WhatsappStatusUpdate), and step 3 never moves a message backwards.
+#
+# Locks are taken in one order everywhere WhatsApp touches them: attempt,
+# then person, then message (step 1 has no attempt yet). A webhook for the
+# same message can then wait, never deadlock.
+class WhatsappProvider
+  # Kinds Meta bills: they go through the budget, the cap and the kill
+  # switch. Free replies inside the window don't.
+  PAID_KINDS = %w[template knock].freeze
+  # The loop guard Meta doesn't have.
+  PAID_SENDS_PER_PERSON_PER_DAY = 3
+  # Meta answers within seconds: an attempt still pending after this lost
+  # its answer.
+  ANSWER_LOST_AFTER = 10.minutes
+
+  # outcome:
+  # - :accepted: Meta took it;
+  # - :pending: nothing done, an attempt is already out (or another
+  #   request is sending it);
+  # - :walled: nothing sent, a wall said no (`reason`); the message goes
+  #   by SMS instead (`fallback`);
+  # - :refused: Meta said no (`error_kind`), or the request never reached
+  #   it; `fallback` says whether SMS took over;
+  # - :undetermined: the answer was lost; the attempt stays pending.
+  Result = Struct.new(:outcome, :attempt, :reason, :error_kind, :fallback, keyword_init: true) do
+    def sent_or_may_have? = %i[accepted undetermined].include?(outcome)
+  end
+
+  def initialize(client: WhatsappClient.new)
+    @client = client
+  end
+
+  def submit(message, kind: "text")
+    kind = kind.to_s
+    raise ArgumentError, "unknown WhatsApp kind #{kind}" unless MessageAttempt::KINDS.include?(kind)
+
+    # Built first: a message we can't put into words for Meta fails here,
+    # before anything is reserved.
+    reference = SecureRandom.uuid
+    body = payload(message, kind, reference)
+
+    attempt = reserve(message, kind, reference)
+    return attempt if attempt.is_a?(Result)
+
+    answer = @client.send_message(phone_number_id: message.phone_line.whatsapp_phone_number_id, payload: body)
+    record(message, attempt, answer)
+  end
+
+  # Messages whose WhatsApp send lost its answer: unsent, their attempt
+  # still pending past ANSWER_LOST_AFTER. They may have gone out.
+  def self.answer_lost?(message, now = Time.current)
+    return false unless message.whatsapp_channel? && message.unsent_status?
+
+    at = message.provider_info&.dig("submission", "at")
+    at.present? && Time.zone.parse(at) <= now - ANSWER_LOST_AFTER
+  end
+
+  private
+
+  # Step 1. Returns the pending attempt, or a Result when nothing may go.
+  def reserve(message, kind, reference)
+    walled = nil
+    attempt = Message.transaction do
+      recipient = recipient_for(message)
+      recipient&.lock!
+      message.lock!("FOR NO KEY UPDATE")
+
+      next Result.new(outcome: :pending) unless message.whatsapp_channel? && message.unsent_status?
+      next Result.new(outcome: :pending) if message.attempts.pending.exists?
+
+      walled = wall(message, recipient, kind)
+      walled ||= :budget if PAID_KINDS.include?(kind) && !WhatsappSpend.lock_for!(message.phone_line).reserve!
+      next if walled
+
+      price = WhatsappSpend::PAID_SEND_CENTS if PAID_KINDS.include?(kind)
+      attempt = message.attempts.create!(channel: "whatsapp", kind:, reference:, status: "pending", price_cents: price)
+      # The message's clock (« Envoi en cours… », the lost-answer flag)
+      # starts with this attempt, and its current WhatsApp id is this one's.
+      message.update!(provider_message_id: nil, provider_info: (message.provider_info || {}).merge(
+        "submission" => { "reference" => attempt.reference, "at" => attempt.created_at.utc.iso8601 }
+      ))
+      attempt
+    end
+    walled ? fall_back(message, nil, :walled, walled) : attempt
+  rescue ActiveRecord::RecordNotUnique
+    # Another request inserted its pending attempt between our check and
+    # our insert: it is the one sending.
+    Result.new(outcome: :pending)
+  end
+
+  def recipient_for(message)
+    WhatsappRecipient.for_contact(message.conversation.contact, message.phone_line)
+  end
+
+  # Why this message may not go on WhatsApp now, if it may not.
+  def wall(message, recipient, kind)
+    line = message.phone_line
+    return :line unless line&.whatsapp_usable?
+    return :no_recipient unless recipient && address(message, recipient)
+
+    if PAID_KINDS.include?(kind)
+      return :stopped if recipient.stopped?
+      return :not_opted_in unless recipient.opted_in?
+      return :paid_sends_off if WhatsappSpend.paid_sends_off?
+      return :person_cap if paid_sends_today(recipient) >= PAID_SENDS_PER_PERSON_PER_DAY
+    else
+      return (recipient.window_open? ? :stopped : :window_closed) unless recipient.free_reply_possible?
+    end
+    nil
+  end
+
+  # Paid sends to the person (any team, this line) in the last 24 hours.
+  # Read under the person's lock: two sends can't both see 2.
+  def paid_sends_today(recipient)
+    MessageAttempt.joins(message: { conversation: :contact })
+      .where(contacts: { whatsapp_recipient_id: recipient.id }, kind: PAID_KINDS)
+      .where.not(status: "refused").where(created_at: 24.hours.ago..).count
+  end
+
+  def address(message, recipient)
+    (recipient.phone.presence || message.conversation.contact.phone.presence)&.delete_prefix("+")
+  end
+
+  def payload(message, kind, reference)
+    recipient = recipient_for(message)
+    base = { recipient_type: "individual", to: recipient && address(message, recipient), biz_opaque_callback_data: reference }
+    case kind
+    when "text" then base.merge(type: "text", text: { body: message.content, preview_url: false })
+    when "template" then base.merge(type: "template", template: template(message))
+    else raise NotImplementedError, "WhatsApp #{kind} messages are not sent yet"
+    end
+  end
+
+  # The Meta template a reminder goes with, its fields as named
+  # parameters. (The reminders themselves come in their own pull request.)
+  def template(message)
+    template = message.whatsapp_template || raise(ArgumentError, "message #{message.id} has no WhatsApp template")
+    parameters = (message.fields || {}).map { |name, value| { type: "text", parameter_name: name.to_s, text: value.to_s } }
+    { name: template.name, language: { code: template.language },
+      components: parameters.any? ? [ { type: "body", parameters: } ] : nil }.compact
+  end
+
+  # Step 3.
+  def record(message, attempt, answer)
+    Message.transaction do
+      attempt.lock!
+      if answer.accepted?
+        accepted(message, attempt, answer)
+      elsif answer.undetermined?
+        undetermined(message, attempt, answer)
+      else
+        refused(message, attempt, answer)
+      end
+    end
+  end
+
+  def accepted(message, attempt, answer)
+    # The `sent` webhook may have come first and adopted the id already.
+    attempt.provider_message_id ||= answer.wamid
+    attempt.status = "accepted" if attempt.pending?
+    attempt.save!
+
+    message.lock!("FOR NO KEY UPDATE")
+    if message.whatsapp_channel? && message.provider_message_id.nil?
+      message.update!(provider_message_id: attempt.provider_message_id)
+    end
+    # Never backwards: a webhook may already have said delivered or read.
+    message.record_provider_status!("submitted") if message.whatsapp_channel? && message.unsent_status?
+    Result.new(outcome: :accepted, attempt:)
+  end
+
+  def undetermined(message, attempt, answer)
+    # Pending it stays: Meta may have it. Only the details are kept.
+    attempt.update!(error_details: { "lost" => answer.summary }) if attempt.pending?
+    Rails.logger.warn("WhatsApp answer lost for message #{message.id}: #{answer.summary}")
+    Sentry.capture_message("WhatsApp answer lost", level: :warning, fingerprint: [ "whatsapp-answer-lost" ],
+      extra: { message_id: message.id, answer: answer.summary })
+    Result.new(outcome: :undetermined, attempt:)
+  end
+
+  def refused(message, attempt, answer)
+    # A `sent` webhook can't come for a send Meta refused; if the attempt
+    # moved anyway, it is not ours to undo.
+    return Result.new(outcome: :accepted, attempt:) unless attempt.pending?
+
+    attempt.update!(status: "refused", error_code: answer.error_code,
+      error_details: (answer.details || {}).merge("title" => WhatsappClient.scrubbed(answer.error_title), "outcome" => answer.outcome.to_s))
+    WhatsappSpend.release!(message.phone_line_id, WhatsappSpend.month_of(attempt.created_at)) if attempt.price_cents.to_f.positive?
+
+    kind = answer.not_sent? ? :not_sent : MetaErrors.kind(answer.error_code)
+    MetaErrors.report(message, attempt, kind)
+    case kind
+    when :person
+      mark_unreachable(message)
+      fall_back(message, attempt, :refused, kind)
+    when :window, :template, :account
+      fall_back(message, attempt, :refused, kind)
+    else
+      # Temporary, unknown, or never reached Meta: « Réessayer ».
+      message.lock!("FOR NO KEY UPDATE")
+      report = { "error" => { "code" => answer.error_code, "title" => WhatsappClient.scrubbed(answer.error_title) }.compact }
+      message.record_provider_status!("failed", report:) if message.whatsapp_channel? && message.unsent_status?
+      Result.new(outcome: :refused, attempt:, error_kind: kind)
+    end
+  end
+
+  def mark_unreachable(message)
+    recipient = recipient_for(message)
+    return unless recipient
+
+    recipient.lock!
+    recipient.update!(unreachable_at: Time.current)
+  end
+
+  def fall_back(message, attempt, outcome, reason)
+    fallback = WhatsappFallback.take_over!(message, attempt:, reason:)
+    Result.new(outcome:, attempt:, reason: (reason if outcome == :walled), error_kind: (reason if outcome == :refused), fallback:)
+  end
+end
