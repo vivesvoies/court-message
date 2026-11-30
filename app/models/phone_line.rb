@@ -64,6 +64,7 @@ class PhoneLine < ApplicationRecord
     inverse_of: :fallback_phone_line, dependent: :restrict_with_error
   has_many :teams, dependent: :nullify
   has_many :messages, dependent: :nullify
+  has_many :whatsapp_spends, dependent: :delete_all
 
   phony_normalize :phone
   validates :phone, presence: true, uniqueness: true, phony_plausible: true
