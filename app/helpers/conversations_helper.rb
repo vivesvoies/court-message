@@ -35,21 +35,20 @@ module ConversationsHelper
   end
 
   # Descriptive notes under the conversation's title: what is known about
-  # reaching the person, never an order. « Nos SMS n’arrivent pas chez cette
-  # personne », « WhatsApp accepté au guichet le 30 novembre »…
+  # reaching the person, never an order. « Canal privilégié : WhatsApp »,
+  # « … : SMS (par défaut) » (where the team's line has WhatsApp), « Pas de WhatsApp sur ce numéro
+  # pour l’instant », « Nos SMS n’arrivent pas chez cette personne ».
   def contact_reach_notes(conversation)
     contact = conversation.contact
     notes = []
-    notes << t("conversations.reach.sms_refused") if contact.sms_refused?
-
-    recipient = WhatsappRecipient.for_contact(contact, PhoneLine.with_whatsapp_for(conversation.team))
-    if recipient&.stopped?
-      notes << t("conversations.reach.stopped")
-    elsif recipient&.unreachable?
-      notes << t("conversations.reach.unreachable")
-    elsif recipient&.desk_opt_in?
-      notes << t("conversations.reach.desk_opt_in", date: l(recipient.opted_in_at.to_date, format: "%-d %B"))
+    line = PhoneLine.with_whatsapp_for(conversation.team)
+    if line && !contact.unidentified?
+      key = contact.preferred_channel ? "channel" : "default_channel"
+      channel = contact.preferred_channel || conversation.team.default_channel
+      notes << t("conversations.reach.#{key}", channel: t("contacts.channel.#{channel}"))
+      notes << t("conversations.reach.unreachable") if WhatsappRecipient.for_contact(contact, line)&.unreachable?
     end
+    notes << t("conversations.reach.sms_refused") if contact.sms_refused?
     notes
   end
 

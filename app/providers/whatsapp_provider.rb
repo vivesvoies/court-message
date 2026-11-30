@@ -27,9 +27,9 @@
 #   (WhatsappStatusUpdate); otherwise it is flagged after 10 minutes and
 #   only an agent's « Réessayer » sends again, under « Ce message est
 #   peut-être déjà parti. »;
-# - a stop ticked while the message leaves: the stop is read under the
-#   person's lock when the attempt is committed. A stop committed before
-#   that wins; one committed after lets this message go;
+# - the contact switched to « SMS » while a paid send leaves: the choice
+#   is read once, just before the attempt is created. A change committed
+#   before that read wins; one committed after lets this message go;
 # - a late or repeated answer: statuses rank on the attempt
 #   (WhatsappStatusUpdate), and step 3 never moves a message backwards.
 #
@@ -143,12 +143,14 @@ class WhatsappProvider
     return :no_recipient unless recipient && address(message, recipient)
 
     if PAID_KINDS.include?(kind)
-      return :stopped if recipient.stopped?
-      return :not_opted_in unless recipient.opted_in?
+      # We never start on WhatsApp with a person whose channel is SMS. Read
+      # from the database: `message.lock!` reloaded the message, so its
+      # conversation and contact are loaded afresh.
+      return :sms_preferred unless message.conversation.contact.channel == "whatsapp"
       return :paid_sends_off if WhatsappSpend.paid_sends_off?
       return :person_cap if paid_sends_today(recipient) >= PAID_SENDS_PER_PERSON_PER_DAY
     else
-      return (recipient.window_open? ? :stopped : :window_closed) unless recipient.free_reply_possible?
+      return :window_closed unless recipient.window_open?
     end
     nil
   end

@@ -1,18 +1,19 @@
-# A person on one of our lines, as WhatsApp knows them: whether they agreed
-# to hear from us there, whether they asked us to stop, and whether
-# WhatsApp still reaches them. Contacts are per team and point here, so a
-# stop holds for every team on the line.
+# A person on one of our lines, as WhatsApp knows them: when they last
+# wrote, and whether WhatsApp still reaches them. Contacts are per team and
+# point here, so what is known holds for every team on the line.
 #
 # - `bsuid`: WhatsApp's business-scoped id for the person, in every webhook;
 #   stored from the first one, since a webhook may carry no number.
 # - `phone`: their number, E.164, when known.
-# - Agreement: `opted_in_at`, from their first message (`message`) or an
-#   advisor's tick with the person present (`desk`, with who ticked).
-#   Stopping (`stopped_at`, by an agent) wins over it.
 # - `last_inbound_at`: their last WhatsApp message, which opens the 24-hour
 #   window for free replies.
 # - `unreachable_at`: a WhatsApp send failed or expired since then; cleared
-#   by their next message or a delivery. Reminders then go by SMS.
+#   by their next message or a delivery. We then start by SMS.
+# - `opted_in_at`, `opt_in_source`, `opted_in_by_id`, `stopped_at`,
+#   `stopped_by_id`: left from the agreement and stop boxes, which the app
+#   no longer keeps (operator's decision, 2026-11-30: consent is not the
+#   app's to manage; the contact's « Canal privilégié » replaced them).
+#   Neither written nor read; to be dropped once no deploy reads them.
 # == Schema Information
 #
 # Table name: whatsapp_recipients
@@ -46,25 +47,18 @@
 #  fk_rails_...  (stopped_by_id => users.id)
 #
 class WhatsappRecipient < ApplicationRecord
-  OPT_IN_SOURCES = %w[message desk].freeze
   # Free replies are possible this long after the person's last message.
   WINDOW = 24.hours
-  # Numbers get reassigned: an agreement lapses this long after the
-  # person's last message, or after the advisor's tick if they never wrote.
-  AGREEMENT_LAPSES_AFTER = 12.months
+
+  self.ignored_columns += %w[opted_in_at opt_in_source opted_in_by_id stopped_at stopped_by_id]
 
   belongs_to :phone_line
-  belongs_to :opted_in_by, class_name: "User", optional: true
-  belongs_to :stopped_by, class_name: "User", optional: true
   has_many :contacts, dependent: :nullify
 
   phony_normalize :phone
   validates :phone, phony_plausible: true, uniqueness: { scope: :phone_line_id }, allow_nil: true
   validates :bsuid, uniqueness: { scope: :phone_line_id }, allow_nil: true
   validate :identified
-  validates :opt_in_source, inclusion: { in: OPT_IN_SOURCES }, allow_nil: true
-  validates :opt_in_source, presence: true, if: :opted_in_at?
-  validates :opted_in_by, presence: true, if: -> { opt_in_source == "desk" && opted_in_at_changed? }
   normalizes :bsuid, with: ->(bsuid) { bsuid.to_s.strip.presence }
 
   # The person a WhatsApp message comes from, row-locked until the end of
@@ -75,8 +69,9 @@ class WhatsappRecipient < ApplicationRecord
   #
   # A phone found under another BSUID is a new WhatsApp account on that
   # number (a number given to someone else) or a regenerated BSUID: the old
-  # row's agreement must not pass to a stranger, so the BSUID gets its own
-  # row, without the number, and the case is logged for a human to check.
+  # row's window and reachability must not pass to a stranger, so the BSUID
+  # gets its own row, without the number, and the case is logged for a
+  # human to check.
   def self.lock_for_inbound!(phone_line:, bsuid:, phone:)
     bsuid = bsuid.to_s.strip.presence
     phone = PhonyRails.normalize_number(phone.to_s).presence if phone.present?
@@ -104,40 +99,23 @@ class WhatsappRecipient < ApplicationRecord
   end
 
   # A message from the person, sent at `at` (Meta's timestamp): it opens
-  # the 24-hour window and is their agreement to hear from us on WhatsApp
-  # when they had not given it. Only moves forward: a late retry of an old
+  # the 24-hour window. Only moves forward: a late retry of an old
   # message neither shortens the window, nor renames them, nor clears a
   # failure recorded since. Call on a locked row (lock_for_inbound!).
   def record_inbound!(at:, profile_name: nil)
     newest = last_inbound_at.nil? || at >= last_inbound_at
     self.last_inbound_at = at if newest
     self.profile_name = profile_name if newest && profile_name.present?
-    self.attributes = { opted_in_at: at, opt_in_source: "message" } if opted_in_at.nil?
     self.unreachable_at = nil if unreachable_at && unreachable_at < at
     save! if changed?
     self
   end
 
-  # They agreed, did not ask to stop, and the agreement has not lapsed.
-  def opted_in?(now = Time.current)
-    return false if opted_in_at.nil? || stopped_at.present?
-
-    [ opted_in_at, last_inbound_at ].compact.max > now - AGREEMENT_LAPSES_AFTER
-  end
-
-  def stopped?
-    stopped_at.present?
-  end
-
+  # Whether an agent's words may go to them on WhatsApp now, free: inside
+  # the window they opened by writing, whatever the contact's « Canal
+  # privilégié » (we answer where they wrote).
   def window_open?(now = Time.current)
     last_inbound_at.present? && last_inbound_at > now - WINDOW
-  end
-
-  # Whether an agent's words may go to them on WhatsApp now, free: inside
-  # the window, and not stopped, unless they wrote again since the stop
-  # (replies are allowed then; reminders are not until it is unticked).
-  def free_reply_possible?(now = Time.current)
-    window_open?(now) && (stopped_at.nil? || last_inbound_at > stopped_at)
   end
 
   # The person a contact is on a line, when known: the one the contact
@@ -151,43 +129,6 @@ class WhatsappRecipient < ApplicationRecord
     return nil if contact.phone.blank?
 
     find_by(phone_line:, phone: contact.phone)
-  end
-
-  # The same, created from the contact's number when missing (an advisor
-  # ticks a box for someone who never wrote), linked to the contact, and
-  # row-locked until the end of the transaction.
-  def self.lock_for_contact!(contact, phone_line)
-    found = for_contact(contact, phone_line)
-    recipient = found ? lock.find(found.id) : lock_for_inbound!(phone_line:, bsuid: nil, phone: contact.phone)
-    contact.update_columns(whatsapp_recipient_id: recipient.id) if contact.whatsapp_recipient_id.nil?
-    recipient
-  end
-
-  # « Ne plus écrire à cette personne sur WhatsApp », ticked by an agent:
-  # holds for every team on the line. Unticked, it is cleared.
-  def stop!(by:, at: Time.current)
-    update!(stopped_at: at, stopped_by: by) unless stopped?
-  end
-
-  def unstop!
-    update!(stopped_at: nil, stopped_by: nil) if stopped?
-  end
-
-  # « Accepte de recevoir nos messages sur WhatsApp », ticked by an advisor
-  # with the person present. An agreement the person gave by writing first
-  # stays theirs: the tick neither replaces nor clears it.
-  def opt_in_at_desk!(by:, at: Time.current)
-    return if opted_in_at.present?
-
-    update!(opted_in_at: at, opt_in_source: "desk", opted_in_by: by)
-  end
-
-  def withdraw_desk_opt_in!
-    update!(opted_in_at: nil, opt_in_source: nil, opted_in_by: nil) if opt_in_source == "desk"
-  end
-
-  def desk_opt_in?
-    opt_in_source == "desk" && opted_in_at.present?
   end
 
   def unreachable?

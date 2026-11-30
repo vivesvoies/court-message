@@ -98,21 +98,54 @@
   cursor: default;
 }
 
-// WhatsApp boxes on the contact form.
-.ContactForm__whatsapp .WhatsappLogo {
-  vertical-align: -2px;
+/* « Canal privilégié »: three buttons side by side, the current one
+   filled, saved in one click. */
+.ChannelChoice {
+  margin-bottom: 1.5rem;
 }
 
-.ContactForm__check {
-  margin-bottom: .75rem;
-
-  label {
-    font-weight: bold;
-    margin-left: .4rem;
-  }
+.ChannelChoice__options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
 }
 
-.ContactForm__hint {
-  margin: .2rem 0 0 1.6rem;
+.ChannelChoice__form {
+  margin: 0;
+}
+
+.ChannelChoice__option {
+  min-height: 2.25rem;
+  padding: .3rem .8rem;
+  border: 1px solid var(--action-border);
+  border-radius: 1.2rem;
+  background: var(--primary-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: .9rem;
+  cursor: pointer;
+  /* The reset's hover and active backgrounds read these. */
+  --hover: var(--menu-item-active);
+  --active: var(--menu-item-active);
+}
+
+.ChannelChoice__option--current {
+  background: var(--action-bg);
+  color: var(--primary-bg);
+  font-weight: bold;
+  --hover: var(--action-bg);
+  --active: var(--action-bg);
+}
+
+.ChannelChoice__saved {
+  margin-left: .2rem;
   font-size: .85rem;
+  color: var(--text-format);
+}
+
+.ChannelChoice__hint {
+  margin: .4rem 0 0;
+  font-size: .85rem;
+  color: var(--text-format);
 }

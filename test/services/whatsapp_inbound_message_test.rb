@@ -102,19 +102,6 @@ class WhatsappInboundMessageTest < ActionMailer::TestCase
 
   # The person
 
-  test "takes a first message as the person's agreement, and keeps an advisor's earlier one" do
-    receive_whatsapp(:message_text, from: "33639980045", bsuid: "FR.45", timestamp: 1.hour.ago.to_i)
-    recipient = WhatsappRecipient.find_by!(bsuid: "FR.45")
-    assert_equal "message", recipient.opt_in_source
-    assert_in_delta 1.hour.ago, recipient.opted_in_at, 2.seconds
-
-    advisor = create(:user)
-    ticked = create(:whatsapp_recipient, phone_line: @line, bsuid: "FR.46", phone: "+33639980046",
-      opted_in_at: 2.days.ago, opt_in_source: "desk", opted_in_by: advisor)
-    receive_whatsapp(:message_text, from: "33639980046", bsuid: "FR.46")
-    assert_equal "desk", ticked.reload.opt_in_source
-  end
-
   test "adopts the BSUID of a person known by their number only" do
     recipient = create(:whatsapp_recipient, phone_line: @line, bsuid: nil, phone: "+33639980047")
 
@@ -124,9 +111,9 @@ class WhatsappInboundMessageTest < ActionMailer::TestCase
     assert_equal "FR.47", recipient.reload.bsuid
   end
 
-  test "gives a number seen under another BSUID its own person: an agreement never passes to a stranger" do
+  test "gives a number seen under another BSUID its own person: a window never passes to a stranger" do
     previous = create(:whatsapp_recipient, phone_line: @line, bsuid: "FR.old", phone: "+33639980048",
-      opted_in_at: 1.month.ago, opt_in_source: "message")
+      last_inbound_at: 1.hour.ago)
 
     receive_whatsapp(:message_text, from: "33639980048", bsuid: "FR.new")
 

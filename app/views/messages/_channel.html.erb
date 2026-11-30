@@ -1,7 +1,7 @@
 <%# Locals: conversation, and routes when the caller has them (composer_routes). The one line under the message box that says what
     will happen to the agent's message, decided as ChannelRouting will decide
     it. Replaced by a broadcast when that changes (the person writes on
-    WhatsApp, a box is ticked on the contact); when a WhatsApp window closes
+    WhatsApp, our SMS stop reaching them); when a WhatsApp window closes
     on a page left open, the message box switches to what comes next. %>
 <% route, later, switch_at = local_assigns[:routes] || composer_routes(conversation) %>
 <%= tag.div id: dom_id(conversation, :composer_channel), class: "MessageForm__channel",

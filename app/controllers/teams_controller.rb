@@ -69,6 +69,6 @@ class TeamsController < ApplicationController
 
   # Only allow a list of trusted parameters through.
   def team_params
-    params.fetch(:team, {}).permit(:name, :address)
+    params.fetch(:team, {}).permit(:name, :address, :default_channel)
   end
 end

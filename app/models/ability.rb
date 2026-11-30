@@ -20,13 +20,13 @@ class Ability
 
   private
 
-  # Works in their own active teams: reads them, writes to their contacts and
-  # blocks their numbers, sends messages, keeps their own templates and profile.
+  # Works in their own active teams: reads them, writes to their contacts,
+  # chooses their « Canal privilégié » and blocks their numbers, sends messages, keeps their own templates and profile.
   def grant_member_rights(user)
     can [ :read, :menu ], Team, id: active_team_ids(user)
     can :read, User, memberships: in_active_teams(user)
     can :update, User, id: user.id
-    can [ :read, :search, :create, :update, :destroy, :block ], Contact, in_active_teams(user)
+    can [ :read, :search, :create, :update, :destroy, :block, :channel ], Contact, in_active_teams(user)
     can [ :create, :read ], Conversation, in_active_teams(user)
     can :create, Message, in_active_teams(user)
     can :manage, Template, user_id: user.id

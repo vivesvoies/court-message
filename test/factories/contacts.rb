@@ -10,6 +10,7 @@
 #  notes_updated_at      :datetime
 #  origin                :string           default("agent"), not null
 #  phone                 :string
+#  preferred_channel     :string
 #  sms_refused_at        :datetime
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null

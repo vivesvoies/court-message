@@ -11,6 +11,9 @@ class Avo::Resources::Team < Avo::BaseResource
     field :slug, as: :text, name: "Identifiant unique"
     field :phone_line, as: :belongs_to, name: "Ligne d'envoi",
       help: "Ligne (Vonage ou SIM) utilisée pour les messages sortants de l'équipe. Vide = ligne par défaut."
+    field :default_channel, as: :select, name: "Canal par défaut",
+      options: { "WhatsApp" => "whatsapp", "SMS" => "sms" },
+      help: "Canal des contacts dont le « Canal privilégié » est « Par défaut ». WhatsApp ne sert que si la ligne de l’équipe l’a."
     field :created_at,
       as: :date,
       format: "yyyy-LL-dd"

@@ -46,6 +46,7 @@ Rails.application.routes.draw do
       member do
         post :block
         delete :block, action: :unblock, as: :unblock
+        patch :channel
       end
     end
     resources :users, only: [ :show, :edit, :update ] do

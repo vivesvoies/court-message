@@ -2,15 +2,16 @@
 #
 # Table name: teams
 #
-#  id            :bigint           not null, primary key
-#  address       :text
-#  archived_at   :datetime
-#  desc          :text
-#  name          :text             not null
-#  slug          :text             not null
-#  created_at    :datetime         not null
-#  updated_at    :datetime         not null
-#  phone_line_id :bigint
+#  id              :bigint           not null, primary key
+#  address         :text
+#  archived_at     :datetime
+#  default_channel :string           default("sms"), not null
+#  desc            :text
+#  name            :text             not null
+#  slug            :text             not null
+#  created_at      :datetime         not null
+#  updated_at      :datetime         not null
+#  phone_line_id   :bigint
 #
 # Indexes
 #
@@ -24,6 +25,9 @@
 #
 
 class Team < ApplicationRecord
+  # The ways a team can write to a person, in the order the forms offer them.
+  CHANNELS = %w[whatsapp sms].freeze
+
   belongs_to :phone_line, optional: true
   has_many :memberships, dependent: :destroy
   has_many :users, through: :memberships
@@ -40,6 +44,9 @@ class Team < ApplicationRecord
   before_validation :set_slug, if: -> { slug.blank? }
   validates :name, uniqueness: true, presence: true
   validates :slug, uniqueness: true, presence: true
+  # « Canal par défaut »: where the team starts with a person who has no
+  # « Canal privilégié » of their own (Contact#channel).
+  validates :default_channel, inclusion: { in: CHANNELS }
 
   def to_param
     slug

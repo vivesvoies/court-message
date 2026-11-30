@@ -4,10 +4,14 @@
 #
 # 1. A channel pinned on the message (the agent chose « Envoyer quand
 #    même », or SMS took over a WhatsApp send) → that channel.
-# 2. The person wrote to us on WhatsApp less than 24 hours ago, and nobody
-#    asked us to stop since → WhatsApp, free text.
-#    (PR 5 adds here: a reminder modèle, to a person who agreed and whom
-#    WhatsApp last reached → WhatsApp template. PR 6: the knock.)
+# 2. The person wrote to us on WhatsApp less than 24 hours ago → WhatsApp,
+#    free text: we answer where they wrote, whatever their « Canal
+#    privilégié ».
+#    Outside the window, only a person we start with on WhatsApp
+#    (`starts_on_whatsapp?`: their channel, or their team's, is WhatsApp,
+#    and WhatsApp has not found their number without it) will get a
+#    WhatsApp template: the reminders, then the knock. Until those come,
+#    free text outside the window goes as in 3.
 # 3. Otherwise → SMS, unless our SMS are known not to reach the person
 #    (Contact#sms_refused?): then nothing goes by default, and the agent
 #    may still send it by SMS (`sms_anyway`).
@@ -40,6 +44,18 @@ class ChannelRouting
     Decision.new(channel: "sms", pinned: false, reason: :default)
   end
 
+  # Whether we write first to the person on WhatsApp, outside a window they
+  # opened: their « Canal privilégié » (or their team's « Canal par
+  # défaut ») is WhatsApp, the team's line can send on WhatsApp, and
+  # WhatsApp has not refused their number since (`unreachable_at`, set when
+  # Meta answers that the number has no WhatsApp, and SMS then takes over).
+  # The hook for the reminder templates and the knock; free text does not
+  # use it. WhatsappProvider's wall checks the channel again when a paid
+  # send leaves, but not `unreachable_at`: route paid sends through here.
+  def starts_on_whatsapp?
+    contact.present? && contact.channel == "whatsapp" && whatsapp_line.present? && !recipient&.unreachable?
+  end
+
   # The person as WhatsApp knows them on the team's line, if anyone.
   def recipient
     return @recipient if defined?(@recipient)
@@ -58,7 +74,7 @@ class ChannelRouting
   def contact = @message.conversation&.contact
 
   def free_reply?
-    recipient.present? && recipient.free_reply_possible?(@now)
+    recipient.present? && recipient.window_open?(@now)
   end
 
   # A file's message stays on WhatsApp, pinned or not, and only while the

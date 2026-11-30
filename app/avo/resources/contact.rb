@@ -8,6 +8,8 @@ class Avo::Resources::Contact < Avo::BaseResource
     field :phone, as: :text
     field :origin, as: :select, name: "Origine", readonly: true,
       options: { "Ajouté par un agent" => "agent", "Créé par un SMS entrant" => "inbound" }
+    field :preferred_channel, as: :select, name: "Canal privilégié", include_blank: "Par défaut (celui de l’équipe)",
+      options: { "WhatsApp" => "whatsapp", "SMS" => "sms" }, hide_on: [ :index ]
     field :blocked_at, as: :date_time, name: "Bloqué le", readonly: true
     field :blocked_by, as: :belongs_to, name: "Bloqué par", readonly: true, hide_on: [ :index ]
     field "team", as: :text, link_to_record: true do
