@@ -1,3 +1,25 @@
+# == Schema Information
+#
+# Table name: whatsapp_spends
+#
+#  id            :bigint           not null, primary key
+#  cents         :decimal(12, 4)   default(0.0), not null
+#  exhausted_at  :datetime
+#  month         :date             not null
+#  paid_count    :integer          default(0), not null
+#  warned_at     :datetime
+#  created_at    :datetime         not null
+#  updated_at    :datetime         not null
+#  phone_line_id :bigint           not null
+#
+# Indexes
+#
+#  index_whatsapp_spends_on_phone_line_id_and_month  (phone_line_id,month) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (phone_line_id => phone_lines.id)
+#
 require "test_helper"
 
 class WhatsappSpendTest < ActiveSupport::TestCase
