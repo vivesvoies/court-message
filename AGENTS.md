@@ -36,7 +36,7 @@ Mediation teams text the people they help: appointment reminders, workshop invit
 ## Changes and review
 
 - **One concern per branch and PR.** Changes to the gateway daemon ship separately: they deploy to the Pi with `gateway/install.sh`, not with the app.
-- **Commits** are atomic, one line, in English, describing the behaviour change ("Keep the reason Vonage gives…"). No co-author lines, no signing. Code identifiers (variables, methods, classes) are in English too.
+- **Commits** are atomic, one line, in English, describing the behaviour change ("Keep the reason Vonage gives…"). No co-author lines. Code identifiers (variables, methods, classes) are in English too.
 - **PRs:** title and description in French.
   - At the top, the human operator's own description, verbatim. Ask them for it. You may suggest passages they wrote in the conversation, but they review them before anything is posted.
   - Below it, your summary inside `<details><summary>🤖</summary>…</details>`. No "test plan" section.
