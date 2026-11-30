@@ -103,6 +103,28 @@ class MediaControllerTest < ActionDispatch::IntegrationTest
     assert_no_match %r{/rails/active_storage}, response.body
   end
 
+  test "a file gone from storage (a disk emptied by a deploy) is not found, not an error" do
+    sign_in(@user)
+    blob = @message.media.blob
+    blob.service.delete(blob.key)
+
+    get message_media_url(@message)
+
+    assert_response :not_found
+  end
+
+  test "the thread loads files without a query per file" do
+    others = Array.new(2) { received_media }
+    sign_in(@user)
+    get team_conversation_url(@team, @message.conversation)
+    waiting = count_queries { get team_conversation_url(@team, @message.conversation) }
+
+    others.each { |other| WhatsappMediaFetch.new(other, client: FakeMediaClient.new(bytes: media_fixture("photo.jpg").binread)).call }
+    fetched = count_queries { get team_conversation_url(@team, @message.conversation) }
+
+    assert_equal waiting, fetched, "two more photos cost no query"
+  end
+
   test "Active Storage's own routes are off" do
     assert_not Rails.application.routes.named_routes.key?(:rails_service_blob)
     assert_not Rails.application.routes.named_routes.key?(:rails_blob_representation)

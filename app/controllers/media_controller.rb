@@ -35,6 +35,10 @@ class MediaController < ApplicationController
     else
       send_data blob.download, **options
     end
+  rescue ActiveStorage::FileNotFoundError
+    # The row is there, the file not (a disk emptied by a deploy).
+    Rails.logger.error("Media missing from storage: message #{message.id}")
+    head :not_found
   end
 
   private
