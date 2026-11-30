@@ -6,7 +6,11 @@
     <%= message.sender %>
   </div>
   <div class="Message__content">
-    <%= message.content %>
+    <% if message.media_attached? && message.media.attached? %>
+      <%= render "messages/media", message: %>
+    <% else %>
+      <%= message.content %>
+    <% end %>
   </div>
   <div class="Message__metadata">
     <div class="Message__timestamp">

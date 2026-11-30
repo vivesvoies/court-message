@@ -357,6 +357,11 @@ fr:
     may_still_arrive: "Le message WhatsApp pourra encore arriver."
     fell_back: "WhatsApp n’a pas pu remettre ce message : il est parti par SMS."
     arrived_too: "Arrivé aussi sur WhatsApp à %{time}."
+    media:
+      photo: "Photo"
+      open_photo: "Ouvrir la photo"
+      voice: "Message vocal"
+      audio: "Fichier audio"
 
   invitations:
     notice:
