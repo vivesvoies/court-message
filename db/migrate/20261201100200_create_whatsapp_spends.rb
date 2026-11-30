@@ -5,6 +5,9 @@
 # counted here.
 class CreateWhatsappSpends < ActiveRecord::Migration[8.1]
   def change
+    # The foreign key locks phone_lines, which gateway heartbeats write to:
+    # give up after 5 s rather than stall the line.
+    reversible { execute "SET LOCAL lock_timeout = '5s'" }
     create_table :whatsapp_spends do |t|
       t.references :phone_line, null: false, foreign_key: true, index: false
       t.date :month, null: false
