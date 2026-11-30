@@ -26,6 +26,18 @@ class WhatsappFallbackTest < ActiveSupport::TestCase
     assert_equal [ message ], @line.sms_gateway.claim_messages!.to_a
   end
 
+  test "the SMS takes the team's SMS route: the fallback line when the WhatsApp line's gateway is down" do
+    fallback = create(:phone_line)
+    conversation = whatsapp_conversation(line: whatsapp_line(provider: "sms_gateway", sms_gateway: create(:sms_gateway), fallback_phone_line: fallback))
+    message, attempt = accepted_message(conversation)
+
+    WhatsappFallback.take_over!(message, attempt:, reason: :test)
+
+    message.reload
+    assert_equal fallback, message.phone_line
+    assert message.submitted_status?, "sent through the fallback line's provider"
+  end
+
   test "on a gateway line there is no second step to crash in" do
     conversation = whatsapp_conversation(line: whatsapp_line(provider: "sms_gateway", sms_gateway: create(:sms_gateway)))
     message, attempt = accepted_message(conversation)

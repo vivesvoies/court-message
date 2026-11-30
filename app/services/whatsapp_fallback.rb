@@ -54,14 +54,17 @@ module WhatsappFallback
   end
 
   def self.switch_to_sms(message, attempt, fallback, now)
-    gateway = message.phone_line&.sms_gateway_provider?
+    # The SMS leaves by the line a new SMS of the team would take now: the
+    # WhatsApp line's own gateway may be down, and its fallback line up.
+    line = PhoneLine.route_for(message.conversation.team)
+    gateway = line&.sms_gateway_provider?
     # On a gateway line, the SMS's own submission (its timer and its place
     # among the person's SMS verdicts) starts now, with the uuid the Pi
     # claims. Elsewhere OutboundMessagesService records both.
     submission = gateway ? { "reference" => SecureRandom.uuid, "at" => now.utc.iso8601 } : nil
     info = { "whatsapp_fallback" => fallback, "submission" => submission }.compact
-    still_whatsapp(message, attempt).update_all([ <<~SQL.squish, info.to_json, now ]) == 1
-      channel = 'sms', channel_pinned = true, provider_message_id = NULL, status = 'unsent', claimed_at = NULL,
+    still_whatsapp(message, attempt).update_all([ <<~SQL.squish, line&.id, info.to_json, now ]) == 1
+      phone_line_id = ?, channel = 'sms', channel_pinned = true, provider_message_id = NULL, status = 'unsent', claimed_at = NULL,
       outbound_uuid = #{gateway ? 'gen_random_uuid()' : 'NULL'},
       provider_info = (COALESCE(provider_info, '{}'::jsonb) - 'submission') || ?::jsonb,
       updated_at = ?
