@@ -8,7 +8,13 @@
   <fieldset class="cm-fieldset ContactForm">
     <div class="cm-fieldset__element cm-input-group">
       <%= form.label :name, t(:name), class: "Contact__label-name cm-label" %>
-      <%= form.text_field :name, class: "cm-input", autofocus: contact.unidentified? %>
+      <%# An unknown WhatsApp sender's profile name is a suggestion, never saved by itself. %>
+      <% whatsapp_name = contact.whatsapp_recipient&.profile_name.presence if contact.unidentified? %>
+      <% if whatsapp_name %>
+        <p><%= t(".whatsapp_name", name: whatsapp_name) %></p>
+      <% end %>
+      <%= form.text_field :name, class: "cm-input", autofocus: contact.unidentified?,
+            value: contact.name.presence || whatsapp_name %>
     </div>
     
     <div class="cm-fieldset__element cm-input-group">

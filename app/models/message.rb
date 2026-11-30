@@ -180,6 +180,23 @@ class Message < ApplicationRecord
     inbound_status? ? :inbound : :outbound
   end
 
+  # When the person sent this WhatsApp message, by Meta's clock: a webhook
+  # retried late is saved later than it was sent.
+  def whatsapp_sent_at
+    sent = provider_info&.dig("timestamp") if whatsapp_channel? && inbound_status?
+    (sent && Time.zone.parse(sent)) || created_at
+  end
+
+  # Until when the agent may answer freely on WhatsApp, if this message from
+  # the person opened the window and it is still open. Read from the last
+  # message of a conversation: an agent's answer since then closes the cue.
+  def whatsapp_reply_before(now = Time.current)
+    return nil unless whatsapp_channel? && inbound_status?
+
+    ends_at = whatsapp_sent_at + WhatsappRecipient::WINDOW
+    ends_at if ends_at > now
+  end
+
   private
 
   # Whether the current status must stay over the one just reported, which

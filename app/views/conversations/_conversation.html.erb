@@ -11,10 +11,13 @@
     <div class="Conversation__preview">
       <div class="Conversation__contact">
         <%= conversation.title %>
+        <%= whatsapp_logo(css_class: "Conversation__whatsapp") if conversation.contact.whatsapp_recipient_id %>
       </div>
-      <div class="Conversation__sub <%= last_message_class_for conversation %>">
+      <% cue = whatsapp_reply_cue_for(conversation) %>
+      <div class="Conversation__sub <%= last_message_class_for conversation %> <%= "Conversation__sub--short" if cue %>">
         <%= last_message_extract_for conversation %>
       </div>
+      <%= cue %>
     </div>
     <div class="Conversation__agents"></div>
   <% end %>
