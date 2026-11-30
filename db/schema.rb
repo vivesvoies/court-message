@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_100300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -139,8 +139,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_100100) do
     t.bigint "whatsapp_template_id"
     t.string "provider_message_id"
     t.datetime "read_at"
+    t.string "media_status"
     t.index "((provider_info ->> 'modem_message_id'::text))", name: "index_messages_on_modem_message_id", where: "((provider_info ->> 'modem_message_id'::text) IS NOT NULL)"
     t.index ["conversation_id"], name: "index_messages_on_conversation_id"
+    t.index ["media_status", "created_at"], name: "index_messages_on_media_status_and_created_at", where: "(media_status IS NOT NULL)"
     t.index ["outbound_uuid"], name: "index_messages_on_outbound_uuid"
     t.index ["phone_line_id", "created_at"], name: "index_messages_on_unsent_sms_claimable", where: "((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))"
     t.index ["phone_line_id"], name: "index_messages_on_phone_line_id"
