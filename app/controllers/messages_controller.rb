@@ -81,15 +81,24 @@ class MessagesController < ApplicationController
   end
 
   # « Envoyer par SMS » under a WhatsApp message that WhatsApp has not
-  # confirmed: the same words go by SMS, once (two clicks, or two agents,
-  # switch it once). The WhatsApp copy may still arrive.
+  # confirmed, or that Meta refused for a while (too many messages, a
+  # temporary error): the same words go by SMS, once (two clicks, or two
+  # agents, switch it once). An unconfirmed WhatsApp copy may still arrive.
   def send_by_sms
     @message = Message.find(params[:id])
     authorize! :create, @message
 
-    attempt = @message.attempts.find_by(provider_message_id: @message.provider_message_id) if @message.provider_message_id
-    allowed = @message.whatsapp_channel? && @message.delivery_unconfirmed? && attempt && !@message.conversation.contact.sms_refused?
-    return head :unprocessable_entity unless allowed && WhatsappFallback.take_over!(@message, attempt:, reason: :agent) == :sms
+    switched = if !@message.whatsapp_channel? || @message.conversation.contact.sms_refused?
+      nil
+    elsif @message.failed_status?
+      # Meta refused its last attempt: nothing is out on WhatsApp.
+      attempt = @message.attempts.order(:id).last
+      WhatsappFallback.take_over!(@message, attempt:, reason: :agent, statuses: %w[failed]) if attempt&.status == "refused"
+    elsif @message.delivery_unconfirmed? && @message.provider_message_id
+      attempt = @message.attempts.find_by(provider_message_id: @message.provider_message_id)
+      WhatsappFallback.take_over!(@message, attempt:, reason: :agent) if attempt
+    end
+    return head :unprocessable_entity unless switched == :sms
 
     @message.reload
     respond_to do |format|

@@ -92,6 +92,16 @@ class WhatsappFallbackTest < ActiveSupport::TestCase
     assert message.reload.whatsapp_channel?
   end
 
+  test "an agent's switch from failed matches failed only: a « Réessayer » that moved it on wins" do
+    message = agent_message(whatsapp_conversation)
+    WhatsappProvider.new(client: FakeClient.new(meta_refuses(131056))).submit(message)
+    attempt = message.attempts.sole
+    Message.where(id: message.id).update_all(status: "unsent") # « Réessayer » got there first
+
+    assert_nil WhatsappFallback.take_over!(message, attempt:, reason: :agent, statuses: %w[failed])
+    assert message.reload.whatsapp_channel?
+  end
+
   test "never takes over for an older attempt than the message's current one" do
     message, attempt = accepted_message(whatsapp_conversation)
     message.update_columns(provider_message_id: "wamid.newer")

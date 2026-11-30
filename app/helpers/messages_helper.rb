@@ -44,10 +44,12 @@ module MessagesHelper
     at && Time.zone.parse(at) + WhatsappProvider::ANSWER_LOST_AFTER
   end
 
-  # A WhatsApp message Meta took but has not delivered: once unconfirmed,
-  # « Envoyer par SMS », unless our SMS don't reach the person.
+  # A WhatsApp message Meta took but has not delivered (once unconfirmed),
+  # or refused for a while: « Envoyer par SMS », unless our SMS don't reach
+  # the person.
   def whatsapp_sms_offer?(message)
-    message.whatsapp_channel? && message.submitted_status? && !message.conversation.contact.sms_refused?
+    message.whatsapp_channel? && (message.submitted_status? || message.failed_status?) &&
+      !message.conversation.contact.sms_refused?
   end
 
   # What the bubble says about its channel's story: SMS took over from

@@ -135,6 +135,28 @@ class MessagesWhatsappControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "« Envoyer par SMS » after Meta refused for a while, while the window keeps « Réessayer » on WhatsApp" do
+    message = send_message(client: FakeClient.new(meta_refuses(131056)))
+    assert message.reload.failed_status?
+
+    post send_by_sms_message_url(message), as: :turbo_stream
+
+    assert_response :success
+    message.reload
+    assert message.sms_channel?
+    assert message.submitted_status?
+  end
+
+  test "« Réessayer » then « Envoyer par SMS » on a refused message: the retry wins, nothing goes twice" do
+    message = send_message(client: FakeClient.new(meta_refuses(131056)))
+    WhatsappClient.stub(:new, FakeClient.new(:undetermined)) { post retry_message_url(message), as: :turbo_stream }
+
+    post send_by_sms_message_url(message), as: :turbo_stream
+
+    assert_response :unprocessable_entity
+    assert message.reload.whatsapp_channel?
+  end
+
   test "« Envoyer par SMS » is not for a person our SMS don't reach" do
     message = send_message
     @contact.update!(sms_refused_at: Time.current)

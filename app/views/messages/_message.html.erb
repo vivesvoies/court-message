@@ -43,9 +43,9 @@
     <% end %>
     <%# WhatsApp has not confirmed: the agent may send the same words by SMS. %>
     <% if whatsapp_sms_offer?(message) %>
-      <%= content_tag :div, class: "Message__later", hidden: !message.delivery_unconfirmed?,
+      <%= content_tag :div, class: "Message__later", hidden: !(message.failed_status? || message.delivery_unconfirmed?),
             data: { controller: "reveal", reveal_at_value: message.delivery_unconfirmed_at.iso8601 } do %>
-        <%= t("messages.may_still_arrive") %>
+        <%= t("messages.may_still_arrive") if message.submitted_status? %>
         <%= link_to t("messages.send_by_sms"), send_by_sms_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
       <% end %>
     <% end %>

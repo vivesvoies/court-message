@@ -112,6 +112,16 @@ class MessagesHelperTest < ActionView::TestCase
     assert_not_includes render(partial: "messages/message", locals: { message: message.reload }), send_by_sms_message_path(message)
   end
 
+  test "a WhatsApp message Meta refused may go by SMS at once, beside « Réessayer »" do
+    message = create(:outbound_message, channel: :whatsapp, status: :failed)
+
+    html = render(partial: "messages/message", locals: { message: })
+
+    assert_includes html, send_by_sms_message_path(message)
+    assert_includes html, retry_message_path(message)
+    assert_not_includes html, "pourra encore arriver"
+  end
+
   test "says SMS took over from WhatsApp, and when the WhatsApp copy arrived too" do
     fallen = build(:outbound_message, channel: :sms, provider_info: { "whatsapp_fallback" => { "reason" => "person" } })
     assert_equal "WhatsApp n’a pas pu remettre ce message : il est parti par SMS.", message_channel_note(fallen)
