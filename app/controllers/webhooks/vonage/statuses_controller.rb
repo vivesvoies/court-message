@@ -12,7 +12,8 @@ module Webhooks
 
         # A callback without a uuid would otherwise match any message that has
         # none yet (inbound ones, sends in progress).
-        @message = (Message.find_by(outbound_uuid: params[:message_uuid]) if params[:message_uuid].present?) || unanswered_submission
+        # Vonage sends SMS only: never a status on a WhatsApp message.
+        @message = (Message.sms_channel.find_by(outbound_uuid: params[:message_uuid]) if params[:message_uuid].present?) || unanswered_submission
 
         # The callback can beat OutboundMessagesService, which saves the uuid
         # only after Vonage answered. Anything but a 2xx makes Vonage try
@@ -39,7 +40,7 @@ module Webhooks
       def unanswered_submission
         return nil if params[:message_uuid].blank?
 
-        message = Message.find_by_submission_reference(params[:client_ref])
+        message = Message.sms_channel.find_by_submission_reference(params[:client_ref])
         return nil unless message
 
         # Compare-and-set: only a message that still has no uuid adopts this one.
