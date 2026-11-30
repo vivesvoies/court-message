@@ -173,7 +173,7 @@ fr:
       tomorrow_at: "demain %{time}"
     reach:
       sms_refused: "Nos SMS n’arrivent pas chez cette personne"
-      stopped: "Ne plus lui écrire sur WhatsApp"
+      stopped: "WhatsApp arrêté pour cette personne"
       unreachable: "Pas de WhatsApp sur ce numéro pour l’instant"
       desk_opt_in: "WhatsApp accepté au guichet le %{date}"
     sidebar:

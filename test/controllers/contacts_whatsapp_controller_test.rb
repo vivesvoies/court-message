@@ -45,6 +45,13 @@ class ContactsWhatsappControllerTest < ActionDispatch::IntegrationTest
     assert_nil recipient.reload.opted_in_at
   end
 
+  test "a malformed WhatsApp field is ignored, not an error" do
+    patch team_contact_url(@team, @contact), params: { contact: { name: @contact.name }, whatsapp: "1" }
+
+    assert_response :redirect
+    assert_not @recipient.reload.stopped?
+  end
+
   test "a box left unticked creates no WhatsApp person" do
     contact = create(:contact, team: @team, phone: "+33639980042")
 
@@ -77,7 +84,7 @@ class ContactsWhatsappControllerTest < ActionDispatch::IntegrationTest
 
     get team_conversation_url(@team, @conversation)
 
-    assert_select ".ConversationDetail__notes", text: "Nos SMS n’arrivent pas chez cette personne · Ne plus lui écrire sur WhatsApp"
+    assert_select ".ConversationDetail__notes", text: "Nos SMS n’arrivent pas chez cette personne · WhatsApp arrêté pour cette personne"
   end
 
   test "the header names the day an advisor recorded the agreement" do

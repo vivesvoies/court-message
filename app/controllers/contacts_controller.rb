@@ -96,7 +96,9 @@ class ContactsController < ApplicationController
   # lock: a send committing at the same time reads the stop before or after
   # it, never half of it. A box left as it was changes nothing.
   def apply_whatsapp_choices
-    choices = params.fetch(:whatsapp, {}).permit(:desk_opt_in, :stopped)
+    return unless params[:whatsapp].is_a?(ActionController::Parameters)
+
+    choices = params[:whatsapp].permit(:desk_opt_in, :stopped)
     line = PhoneLine.with_whatsapp_for(@team)
     return if choices.blank? || line.nil? || @contact.unidentified?
 
