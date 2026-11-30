@@ -4,6 +4,8 @@ require_relative "../support/whatsapp_sends"
 # The line under the message box: what will happen to the agent's message.
 class ComposerChannelTest < ActionDispatch::IntegrationTest
   include WhatsappSends
+  include ActiveJob::TestHelper
+  include Turbo::Broadcastable::TestHelper
 
   setup do
     @conversation = whatsapp_conversation
@@ -45,5 +47,17 @@ class ComposerChannelTest < ActionDispatch::IntegrationTest
       text: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne."
     assert_select "button[name=sms_anyway]:not([hidden])", text: "Envoyer quand même"
     assert_select "button[data-message-box-target=send][hidden]"
+  end
+
+  test "open pages hear when the person writes on WhatsApp: the line is rendered again" do
+    @recipient.update!(last_inbound_at: 2.days.ago)
+
+    streams = capture_turbo_stream_broadcasts(@conversation) do
+      perform_enqueued_jobs { receive_whatsapp(:message_text, from: "33639980041", bsuid: @recipient.bsuid) }
+    end
+
+    line = streams.find { |stream| stream["target"] == "composer_channel_conversation_#{@conversation.id}" }
+    assert line, "no broadcast of the composer's line"
+    assert_includes line.to_html, 'data-state="whatsapp"'
   end
 end

@@ -100,10 +100,13 @@ class Conversation < ApplicationRecord
 
   # What the composer announces may have changed (the person wrote on
   # WhatsApp, an agent ticked a box on the contact, our SMS stopped or
-  # started reaching them): its line is rendered again for open pages.
+  # started reaching them): its line is rendered again for open pages,
+  # once the change is committed, so it renders what the database holds.
   def broadcast_composer_channel
-    broadcast_replace_later_to self, target: ActionView::RecordIdentifier.dom_id(self, :composer_channel),
-      partial: "messages/channel", locals: { conversation: self }
+    ActiveRecord.after_all_transactions_commit do
+      broadcast_replace_later_to self, target: ActionView::RecordIdentifier.dom_id(self, :composer_channel),
+        partial: "messages/channel", locals: { conversation: self }
+    end
   end
 
   private
