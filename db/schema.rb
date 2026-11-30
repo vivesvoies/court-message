@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_100400) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_100100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -144,8 +144,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_100400) do
     t.string "media_status"
     t.bigint "team_template_id"
     t.bigint "in_reply_to_id"
+    t.datetime "held_at"
     t.index "((provider_info ->> 'modem_message_id'::text))", name: "index_messages_on_modem_message_id", where: "((provider_info ->> 'modem_message_id'::text) IS NOT NULL)"
     t.index ["conversation_id"], name: "index_messages_on_conversation_id"
+    t.index ["held_at"], name: "index_messages_on_held_at", where: "(held_at IS NOT NULL)"
     t.index ["in_reply_to_id"], name: "index_messages_on_in_reply_to_id", where: "(in_reply_to_id IS NOT NULL)"
     t.index ["media_status", "created_at"], name: "index_messages_on_media_status_and_created_at", where: "(media_status IS NOT NULL)"
     t.index ["outbound_uuid"], name: "index_messages_on_outbound_uuid"

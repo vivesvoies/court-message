@@ -1,3 +1,26 @@
+# == Schema Information
+#
+# Table name: team_templates
+#
+#  id         :bigint           not null, primary key
+#  body       :text             not null
+#  buttons    :jsonb            not null
+#  fields     :jsonb            not null
+#  key        :string           not null
+#  position   :integer          default(0), not null
+#  title      :string           not null
+#  created_at :datetime         not null
+#  updated_at :datetime         not null
+#  team_id    :bigint           not null
+#
+# Indexes
+#
+#  index_team_templates_on_team_id_and_key  (team_id,key) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (team_id => teams.id)
+#
 require "test_helper"
 
 class TeamTemplateTest < ActiveSupport::TestCase
