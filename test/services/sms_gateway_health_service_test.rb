@@ -292,4 +292,35 @@ class SmsGatewayHealthServiceIgnoresWhatsappTest < ActiveSupport::TestCase
   def whatsapp_message(**attributes)
     create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp, **attributes)
   end
+
+  def test_reports_whatsapp_webhooks_left_unprocessed
+    create(:whatsapp_event, received_at: 11.minutes.ago, error: "item 0 (message): boom")
+    create(:whatsapp_event, received_at: 2.minutes.ago)
+    create(:whatsapp_event, received_at: 1.hour.ago, processed_at: 1.hour.ago)
+
+    issues = SmsGatewayHealthService.new.issues.select { |issue| issue.subject == "whatsapp" }
+
+    assert_equal 1, issues.size
+    assert_equal :error, issues.first.severity
+    assert_match "1 webhook(s) unprocessed", issues.first.message
+  end
+
+  def test_reports_a_whatsapp_line_that_heard_nothing_for_three_working_days
+    travel_to Time.zone.local(2026, 11, 30, 10, 0) do # a Monday
+      silent = create(:phone_line, whatsapp_phone_number_id: "111")
+      heard = create(:phone_line, whatsapp_phone_number_id: "222")
+      create(:phone_line, whatsapp_phone_number_id: "333", active: false)
+      about = ->(id) { { "entry" => [ { "changes" => [ { "field" => "messages", "value" => { "metadata" => { "phone_number_id" => id } } } ] } ] } }
+      # Wednesday 10:00 is three working days ago; Tuesday is older.
+      create(:whatsapp_event, payload: about.("111"), received_at: Time.zone.local(2026, 11, 24, 18), processed_at: Time.current)
+      create(:whatsapp_event, payload: about.("222"), received_at: Time.zone.local(2026, 11, 25, 11), processed_at: Time.current)
+
+      issues = SmsGatewayHealthService.new.issues.select { |issue| issue.message.include?("no WhatsApp webhook") }
+
+      assert_equal [ "line #{silent.phone}" ], issues.map(&:subject)
+      assert_equal :warning, issues.first.severity
+      assert_match "2026-11-25T10:00:00", issues.first.message
+      assert_not_includes issues.map(&:subject), "line #{heard.phone}"
+    end
+  end
 end

@@ -4,8 +4,9 @@
 # `rake sms_gateway:check_health` (see cron.json) which forwards them to
 # Sentry and the logs.
 #
-# Every check here is about SMS (`sms_channel`): the lines also carry
-# WhatsApp messages, which fail, wait and get refused for other reasons.
+# The SMS checks select `sms_channel`: the lines also carry WhatsApp
+# messages, which fail, wait and get refused for other reasons. WhatsApp has
+# checks of its own, at the end.
 class SmsGatewayHealthService
   # A gateway that has not polled for this long is considered unreachable.
   GATEWAY_SEEN_TIMEOUT = 5.minutes
@@ -33,6 +34,13 @@ class SmsGatewayHealthService
   # A provider answers within seconds: a message whose attempt was saved
   # this long ago without an answer was lost mid-send.
   SUBMISSION_ANSWER_TIMEOUT = 10.minutes
+  # A WhatsApp webhook is processed in its request, and by the sweep within
+  # 10 minutes: one still unprocessed after that hits the same error again.
+  WHATSAPP_EVENT_PROCESSING_TIMEOUT = 10.minutes
+  # People write every working day: this long without any webhook on a
+  # WhatsApp line means Meta's webhooks no longer reach us. A provider's
+  # inbound outage once went unnoticed for weeks.
+  WHATSAPP_SILENCE_WORKING_DAYS = 3
 
   Issue = Struct.new(:severity, :subject, :message) do
     def to_s
@@ -42,7 +50,8 @@ class SmsGatewayHealthService
 
   def issues
     stale_gateways + broken_modems + unstable_modems + failed_loopbacks + stuck_queues + stale_claims + failure_streaks +
-      refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines
+      refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines +
+      unprocessed_whatsapp_events + silent_whatsapp_lines
   end
 
   private
@@ -187,6 +196,45 @@ class SmsGatewayHealthService
     PhoneLine.active.where(provider: "sms_gateway", sms_gateway_id: nil).map do |line|
       Issue.new(:error, "line #{line.phone}", "sms_gateway line has no gateway attached; queued messages can never be sent")
     end
+  end
+
+  # Webhooks saved but not processed: a processing bug, or a line whose
+  # phone_number_id we don't know. The event's error names the item.
+  def unprocessed_whatsapp_events
+    events = WhatsappEvent.unprocessed.where(received_at: ..WHATSAPP_EVENT_PROCESSING_TIMEOUT.ago)
+    count = events.count
+    return [] if count.zero?
+
+    [ Issue.new(:error, "whatsapp",
+      "#{count} webhook(s) unprocessed for over #{WHATSAPP_EVENT_PROCESSING_TIMEOUT.inspect}, " \
+      "oldest received at #{events.minimum(:received_at).iso8601} (see whatsapp_events.error)") ]
+  end
+
+  # WhatsApp lines that heard nothing from Meta for 3 working days: no
+  # message, no status. Silence is what an outage of the webhooks looks like.
+  def silent_whatsapp_lines(now = Time.current)
+    since = working_days_before(now, WHATSAPP_SILENCE_WORKING_DAYS)
+    PhoneLine.active.where.not(whatsapp_phone_number_id: nil).filter_map do |line|
+      next if whatsapp_webhook_since?(line, since)
+
+      Issue.new(:warning, "line #{line.phone}",
+        "no WhatsApp webhook since #{since.iso8601} (#{WHATSAPP_SILENCE_WORKING_DAYS} working days): check the webhook in the Meta app")
+    end
+  end
+
+  def whatsapp_webhook_since?(line, since)
+    about_line = { entry: [ { changes: [ { value: { metadata: { phone_number_id: line.whatsapp_phone_number_id } } } ] } ] }
+    WhatsappEvent.where(received_at: since..).where("payload @> ?::jsonb", about_line.to_json).exists?
+  end
+
+  # The same time of day, `count` weekdays (Monday to Friday) earlier.
+  def working_days_before(time, count)
+    time = time.in_time_zone
+    while count.positive?
+      time -= 1.day
+      count -= 1 unless time.saturday? || time.sunday?
+    end
+    time
   end
 
   def per_line_issues(scope, &block)
