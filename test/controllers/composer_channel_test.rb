@@ -44,7 +44,7 @@ class ComposerChannelTest < ActionDispatch::IntegrationTest
     composer
 
     assert_select ".MessageForm__channel[data-state=blocked]",
-      text: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne."
+      text: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne. Vous pouvez l’envoyer quand même par SMS."
     assert_select "button[name=sms_anyway]:not([hidden])", text: "Envoyer quand même"
     assert_select "button[data-message-box-target=send][hidden]"
   end

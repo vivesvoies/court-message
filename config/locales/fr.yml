@@ -350,7 +350,7 @@ fr:
       read: "Lu"
     retry: "↺ Réessayer"
     send_by_sms: "Envoyer par SMS"
-    blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne."
+    blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne. Vous pouvez l’envoyer quand même par SMS."
     may_have_gone: "Ce message est peut-être déjà parti."
     may_still_arrive: "Le message WhatsApp pourra encore arriver."
     fell_back: "WhatsApp n’a pas pu remettre ce message : il est parti par SMS."
