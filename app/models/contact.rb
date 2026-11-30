@@ -64,6 +64,12 @@ class Contact < ApplicationRecord
 
   before_update :update_notes_information, if: :notes_changed?
 
+  # Contacts by phone number. A missing number matches nobody: some senders
+  # have none once normalized (an alphanumeric "Free Mobile"), WhatsApp may
+  # send none, and a contact saved without one must never receive their
+  # messages.
+  scope :with_phone, ->(phone) { phone.present? ? where(phone:) : none }
+
   scope :search_team, ->(team, query) { where(team:).where("name ILIKE :query OR phone ILIKE :query OR email ILIKE :query", query: "%#{query}%") }
 
   # The contact's conversation, created when missing. Safe when two requests

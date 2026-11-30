@@ -186,6 +186,15 @@ class ContactTest < ActiveSupport::TestCase
     assert_equal(concurrent, contact.find_or_create_conversation!)
     assert_equal(1, Conversation.where(contact_id: contact.id).count)
   end
+
+  test "a missing phone number matches no contact" do
+    contact = create(:contact)
+    contact.update_columns(phone: nil)
+
+    assert_empty(Contact.with_phone(nil))
+    assert_empty(Contact.with_phone(""))
+    assert_equal([ contact ], Contact.where(phone: nil).to_a, "the row a nil lookup would find")
+  end
 end
 
 # Two SMS in a row refused by the network mark the contact; the next

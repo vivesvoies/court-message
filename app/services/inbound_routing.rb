@@ -23,7 +23,9 @@ class InboundRouting
   # outcome: :contact (a known, unblocked contact), :new_contact (unsaved,
   # unnamed, in the reception team), :blocked, :not_a_person or :no_team.
   def route
-    return Route.new(outcome: :not_a_person) unless person?
+    # A sender with no number once normalized is nobody we can look up, and
+    # nobody to create a contact for.
+    return Route.new(outcome: :not_a_person) unless person? && sender.present?
 
     contact = known_contact
     return Route.new(outcome: contact.blocked? ? :blocked : :contact, contact:) if contact
@@ -47,7 +49,7 @@ class InboundRouting
   # A number blocked by one team still reaches another team that knows it:
   # it is blocked only when every team that knows it blocked it.
   def known_contact
-    contacts = Contact.where(phone: sender).includes(:team).reject { |contact| contact.team.archived? }
+    contacts = Contact.with_phone(sender).includes(:team).reject { |contact| contact.team.archived? }
     (contacts.reject(&:blocked?).presence || contacts)
       .min_by { |contact| [ sends_through_line?(contact.team) ? 0 : 1, reception_team?(contact.team) ? 0 : 1, contact.created_at ] }
   end
