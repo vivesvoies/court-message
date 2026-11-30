@@ -407,4 +407,24 @@ class SmsGatewayHealthServiceWhatsappTest < ActiveSupport::TestCase
   ensure
     Rails.configuration.x.media_storage_must_last = nil
   end
+
+  test "reports jobs waiting for over 5 minutes, and jobs that failed, when jobs go to Solid Queue" do
+    job = SolidQueue::Job.create!(queue_name: "default", class_name: "WhatsappMediaFetchJob", arguments: "{}")
+    ActiveJob::Base.stub(:queue_adapter_name, "solid_queue") do
+      assert_empty issues_about("job(s) waiting")
+
+      SolidQueue::ReadyExecution.where(job_id: job.id).update_all(created_at: 6.minutes.ago)
+      assert_equal 1, issues_about("job(s) waiting").size
+
+      SolidQueue::FailedExecution.create!(job:, error: { exception_class: "RuntimeError", message: "x", backtrace: [] })
+      assert_equal 1, issues_about("job(s) failed").size
+    end
+    assert_empty issues_about("job(s) waiting"), "not where jobs don't go to Solid Queue"
+  end
+
+  test "a file Meta no longer has is a warning, not an error" do
+    create(:inbound_message, phone_line: @line, channel: :whatsapp, media_status: "failed", created_at: 2.days.ago)
+
+    assert_equal [ :warning ], issues_about("WhatsApp file(s) not fetched").map(&:severity)
+  end
 end

@@ -54,6 +54,10 @@ class SmsGatewayHealthService
   # 7 days, so one still missing after an hour needs a look while it can
   # still be fetched.
   WHATSAPP_MEDIA_FETCH_TIMEOUT = 1.hour
+  # Jobs (Turbo broadcasts, media fetches) are picked up within a second
+  # by Solid Queue's worker inside Puma: one waiting this long means the
+  # worker is not running, and threads no longer update by themselves.
+  JOB_QUEUE_TIMEOUT = 5.minutes
 
   Issue = Struct.new(:severity, :subject, :message) do
     def to_s
@@ -66,7 +70,7 @@ class SmsGatewayHealthService
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines +
       unprocessed_whatsapp_events + silent_whatsapp_lines + lost_whatsapp_answers + whatsapp_sends_without_status +
       paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks + unfetched_whatsapp_media +
-      ephemeral_media_storage
+      ephemeral_media_storage + stuck_jobs + failed_jobs
   end
 
   private
@@ -329,7 +333,8 @@ class SmsGatewayHealthService
         .where(created_at: WhatsappMediaFetch::MEDIA_ID_LIFETIME.ago..WHATSAPP_MEDIA_FETCH_TIMEOUT.ago)
     ) do |line, messages|
       pending = messages.count(&:media_pending?)
-      Issue.new(:error, "line #{line.phone}",
+      # Gone at Meta (the person deleted it) can't be fixed: a warning.
+      Issue.new(pending.positive? ? :error : :warning, "line #{line.phone}",
         "#{messages.size} WhatsApp file(s) not fetched for over #{WHATSAPP_MEDIA_FETCH_TIMEOUT.inspect} " \
         "(#{pending} still tried, #{messages.size - pending} given up; Meta drops them after 7 days): " \
         "see provider_info media error")
@@ -345,6 +350,31 @@ class SmsGatewayHealthService
 
     [ Issue.new(:error, "storage", "files are stored on the container's disk, emptied at each deploy: " \
       "set ACTIVE_STORAGE_SERVICE to the bucket in France") ]
+  end
+
+  # Solid Queue's worker, inside Puma, stopped or never started.
+  def stuck_jobs
+    return [] unless solid_queue?
+
+    oldest = SolidQueue::ReadyExecution.minimum(:created_at)
+    return [] unless oldest && oldest <= JOB_QUEUE_TIMEOUT.ago
+
+    [ Issue.new(:error, "jobs", "#{SolidQueue::ReadyExecution.count} job(s) waiting since #{oldest.iso8601}: " \
+      "Solid Queue's worker is not running in Puma (check SOLID_QUEUE_IN_PUMA and the web logs)") ]
+  end
+
+  # Jobs that raised: kept by Solid Queue, seen by nobody otherwise.
+  def failed_jobs
+    return [] unless solid_queue?
+
+    count = SolidQueue::FailedExecution.where(created_at: 1.day.ago..).count
+    return [] if count.zero?
+
+    [ Issue.new(:warning, "jobs", "#{count} job(s) failed in the last 24 hours (solid_queue_failed_executions)") ]
+  end
+
+  def solid_queue?
+    ActiveJob::Base.queue_adapter_name.to_s == "solid_queue"
   end
 
   # The same time of day, `count` weekdays (Monday to Friday) earlier.
