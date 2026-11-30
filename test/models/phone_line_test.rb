@@ -2,32 +2,35 @@
 #
 # Table name: phone_lines
 #
-#  id                     :bigint           not null, primary key
-#  active                 :boolean          default(TRUE), not null
-#  default                :boolean          default(FALSE), not null
-#  fallback_after_minutes :integer
-#  last_modem_check_at    :datetime
-#  loopback_code          :string
-#  loopback_confirmed_at  :datetime
-#  loopback_enabled       :boolean          default(FALSE), not null
-#  loopback_requested_at  :datetime
-#  modem_details          :jsonb
-#  modem_ok               :boolean
-#  phone                  :string           not null
-#  provider               :string           default("vonage"), not null
-#  created_at             :datetime         not null
-#  updated_at             :datetime         not null
-#  fallback_phone_line_id :bigint
-#  inbound_team_id        :bigint
-#  sms_gateway_id         :bigint
+#  id                           :bigint           not null, primary key
+#  active                       :boolean          default(TRUE), not null
+#  default                      :boolean          default(FALSE), not null
+#  fallback_after_minutes       :integer
+#  last_modem_check_at          :datetime
+#  loopback_code                :string
+#  loopback_confirmed_at        :datetime
+#  loopback_enabled             :boolean          default(FALSE), not null
+#  loopback_requested_at        :datetime
+#  modem_details                :jsonb
+#  modem_ok                     :boolean
+#  phone                        :string           not null
+#  provider                     :string           default("vonage"), not null
+#  created_at                   :datetime         not null
+#  updated_at                   :datetime         not null
+#  fallback_phone_line_id       :bigint
+#  inbound_team_id              :bigint
+#  sms_gateway_id               :bigint
+#  whatsapp_business_account_id :string
+#  whatsapp_phone_number_id     :string
 #
 # Indexes
 #
-#  index_phone_lines_on_fallback_phone_line_id  (fallback_phone_line_id)
-#  index_phone_lines_on_inbound_team_id         (inbound_team_id)
-#  index_phone_lines_on_phone                   (phone) UNIQUE
-#  index_phone_lines_on_single_default          (default) UNIQUE WHERE ("default" = true)
-#  index_phone_lines_on_sms_gateway_id          (sms_gateway_id)
+#  index_phone_lines_on_fallback_phone_line_id    (fallback_phone_line_id)
+#  index_phone_lines_on_inbound_team_id           (inbound_team_id)
+#  index_phone_lines_on_phone                     (phone) UNIQUE
+#  index_phone_lines_on_single_default            (default) UNIQUE WHERE ("default" = true)
+#  index_phone_lines_on_sms_gateway_id            (sms_gateway_id)
+#  index_phone_lines_on_whatsapp_phone_number_id  (whatsapp_phone_number_id) UNIQUE WHERE (whatsapp_phone_number_id IS NOT NULL)
 #
 # Foreign Keys
 #
@@ -180,5 +183,23 @@ class PhoneLineTest < ActiveSupport::TestCase
     team = create(:team, phone_line: line)
 
     assert_nil(PhoneLine.route_for(team))
+  end
+
+  test "a WhatsApp webhook finds its line by Meta's number id, and only by it" do
+    line = create(:phone_line, whatsapp_phone_number_id: " 106540352242922 ")
+    create(:phone_line)
+
+    assert_equal("106540352242922", line.reload.whatsapp_phone_number_id)
+    assert(line.whatsapp?)
+    assert_equal(line, PhoneLine.for_whatsapp("106540352242922"))
+    assert_nil(PhoneLine.for_whatsapp("999"))
+    assert_nil(PhoneLine.for_whatsapp(nil), "a line without WhatsApp is not the line of a webhook without an id")
+  end
+
+  test "two lines cannot share a WhatsApp number id" do
+    create(:phone_line, whatsapp_phone_number_id: "106540352242922")
+
+    assert_not(build(:phone_line, whatsapp_phone_number_id: "106540352242922").valid?)
+    assert(build(:phone_line, whatsapp_phone_number_id: "").valid?, "lines without WhatsApp are many")
   end
 end

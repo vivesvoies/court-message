@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100200) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -110,11 +110,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100200) do
     t.datetime "loopback_requested_at"
     t.datetime "loopback_confirmed_at"
     t.bigint "inbound_team_id"
+    t.string "whatsapp_phone_number_id"
+    t.string "whatsapp_business_account_id"
     t.index ["default"], name: "index_phone_lines_on_single_default", unique: true, where: "(\"default\" = true)"
     t.index ["fallback_phone_line_id"], name: "index_phone_lines_on_fallback_phone_line_id"
     t.index ["inbound_team_id"], name: "index_phone_lines_on_inbound_team_id"
     t.index ["phone"], name: "index_phone_lines_on_phone", unique: true
     t.index ["sms_gateway_id"], name: "index_phone_lines_on_sms_gateway_id"
+    t.index ["whatsapp_phone_number_id"], name: "index_phone_lines_on_whatsapp_phone_number_id", unique: true, where: "(whatsapp_phone_number_id IS NOT NULL)"
   end
 
   create_table "sms_gateways", force: :cascade do |t|
