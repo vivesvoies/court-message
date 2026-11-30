@@ -239,7 +239,15 @@ class WhatsappInboundMessageTest < ActionMailer::TestCase
     assert_equal "Photo en cours de réception… Légende\u00a0: «\u00a0Mon attestation\u00a0»", message_for("wamid.image").content
     assert_equal "1003383421387256", message_for("wamid.image").provider_info.dig("message", "image", "id")
     assert_equal "Message vocal en cours de réception…", message_for("wamid.audio").content
-    assert_equal "Document : avis-imposition.pdf", message_for("wamid.document").content
+    assert_equal "Document\u00a0: avis-imposition.pdf", message_for("wamid.document").content
+  end
+
+  test "refuses files other than photos and PDF, saying what came" do
+    payload = whatsapp_payload(:message_document, wamid: "wamid.docx").sub("avis-imposition.pdf", "cv.docx")
+      .sub("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    WhatsappWebhook.process(WhatsappEvent.record!(JSON.parse(payload)).id)
+
+    assert_equal "Fichier non accepté (cv.docx)\u00a0: demandez un PDF ou une photo.", message_for("wamid.docx").content
   end
 
   test "shows a placeholder for what it can't show" do

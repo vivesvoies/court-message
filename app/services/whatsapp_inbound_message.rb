@@ -29,7 +29,10 @@ class WhatsappInboundMessage
     "order" => "Message d’un type non pris en charge (commande)."
   }.freeze
   UNSUPPORTED = "Message d’un type non pris en charge.".freeze
-  FILE_REFUSED = "Fichier non accepté : demandez un PDF ou une photo.".freeze
+  # What was refused goes in the parenthesis: « Fichier non accepté (vidéo) ».
+  def self.file_refused(what = nil)
+    "Fichier non accepté#{" (#{what})" if what.present?}\u00a0: demandez un PDF ou une photo."
+  end
 
   attr_reader :message, :outcome
 
@@ -68,7 +71,7 @@ class WhatsappInboundMessage
     when "image" then with_caption(PLACEHOLDERS["image"])
     when "audio" then @item.dig("audio", "voice") == false ? "Fichier audio en cours de réception…" : "Message vocal en cours de réception…"
     when "document" then document
-    when "video" then with_caption("#{FILE_REFUSED} (vidéo)")
+    when "video" then with_caption(self.class.file_refused("vidéo"))
     else PLACEHOLDERS.fetch(type, UNSUPPORTED)
     end
   end
@@ -109,9 +112,9 @@ class WhatsappInboundMessage
   def document
     filename = @item.dig("document", "filename").to_s.strip
     if @item.dig("document", "mime_type") == "application/pdf"
-      with_caption(filename.present? ? "Document : #{filename}" : "Document PDF en cours de réception…")
+      with_caption(filename.present? ? "Document\u00a0: #{filename}" : "Document PDF en cours de réception…")
     else
-      with_caption(filename.present? ? "#{FILE_REFUSED} (#{filename})" : FILE_REFUSED)
+      with_caption(filename.present? ? self.class.file_refused(filename) : self.class.file_refused)
     end
   end
 
