@@ -6,7 +6,8 @@ module Gateway
   module V1
     class MessagesController < BaseController
       def update
-        message = current_gateway.messages.find_by(outbound_uuid: params[:id])
+        # A gateway sends SMS only: never a status on a WhatsApp message.
+        message = current_gateway.messages.sms_channel.find_by(outbound_uuid: params[:id])
         return head :not_found unless message
 
         code = network_code
