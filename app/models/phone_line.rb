@@ -15,6 +15,8 @@
 #  modem_ok                     :boolean
 #  phone                        :string           not null
 #  provider                     :string           default("vonage"), not null
+#  whatsapp_paused_at           :datetime
+#  whatsapp_paused_reason       :string
 #  created_at                   :datetime         not null
 #  updated_at                   :datetime         not null
 #  fallback_phone_line_id       :bigint

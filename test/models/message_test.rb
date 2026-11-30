@@ -11,6 +11,7 @@
 #  fields               :jsonb
 #  outbound_uuid        :uuid
 #  provider_info        :jsonb
+#  read_at              :datetime
 #  sender_type          :string           not null
 #  status               :enum             default("unsent"), not null
 #  created_at           :datetime         not null
