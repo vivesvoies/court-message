@@ -287,10 +287,17 @@ class WhatsappProviderTest < ActiveSupport::TestCase
       end
     end
 
-    test "a stopped person gets no paid send" do
+    test "a stopped person gets no paid send, and it costs nothing" do
       @recipient.stop!(by: create(:user))
 
       assert_equal :stopped, submit_template.reason
+      assert_equal 0, WhatsappSpend.where(phone_line: @line).sum(:cents)
+    end
+
+    test "the kill switch spends nothing" do
+      with_env("WHATSAPP_PAID_SENDS" => "off") { submit_template }
+
+      assert_equal 0, WhatsappSpend.where(phone_line: @line).sum(:cents)
     end
   end
 end

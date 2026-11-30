@@ -99,7 +99,11 @@ class WhatsappProvider
       next Result.new(outcome: :pending) if message.attempts.pending.exists?
 
       walled = wall(message, recipient, kind)
-      walled ||= :budget if PAID_KINDS.include?(kind) && !WhatsappSpend.lock_for!(message.phone_line).reserve!
+      # Reserved only once every other wall let it through: a refused send
+      # must not spend the budget.
+      if walled.nil? && PAID_KINDS.include?(kind) && !WhatsappSpend.lock_for!(message.phone_line).reserve!
+        walled = :budget
+      end
       next if walled
 
       price = WhatsappSpend::PAID_SEND_CENTS if PAID_KINDS.include?(kind)
