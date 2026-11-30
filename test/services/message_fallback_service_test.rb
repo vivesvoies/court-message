@@ -39,6 +39,36 @@ class MessageFallbackServiceTest < ActiveSupport::TestCase
     assert(message.claimed_at.present?)
   end
 
+  # A WhatsApp message shares the line: moved to the fallback line, it would
+  # be sent again by SMS.
+  # Each guard is checked alone: the take-over's own channel condition would
+  # otherwise hide a selection that lets WhatsApp messages through.
+  def test_never_fails_over_a_stuck_whatsapp_message
+    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp,
+           outbound_uuid: SecureRandom.uuid, created_at: 20.minutes.ago)
+
+    assert_empty(MessageFallbackService.new.run!)
+    assert_empty(MessageFallbackService.new.send(:stuck_messages, @line))
+  end
+
+  def test_never_fails_over_a_failed_whatsapp_message
+    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp,
+           outbound_uuid: SecureRandom.uuid, claimed_at: 5.minutes.ago, status: :failed)
+
+    assert_empty(MessageFallbackService.new.run!)
+    assert_empty(MessageFallbackService.new.send(:failed_messages, @line))
+  end
+
+  def test_leaves_a_message_that_became_whatsapp_during_the_failover
+    message = create(:outbound_message, conversation: @conversation, phone_line: @line,
+                     outbound_uuid: SecureRandom.uuid, created_at: 20.minutes.ago)
+    stale = Message.find(message.id)
+    message.update_columns(channel: "whatsapp")
+
+    assert_nil(MessageFallbackService.new.send(:fail_over!, stale, from: @line, to: @fallback))
+    assert_equal(@line, message.reload.phone_line)
+  end
+
   def test_ignores_messages_within_the_deadline
     create(:outbound_message, conversation: @conversation, phone_line: @line,
            outbound_uuid: SecureRandom.uuid, created_at: 5.minutes.ago)

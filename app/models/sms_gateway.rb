@@ -76,14 +76,18 @@ class SmsGateway < ApplicationRecord
   # Messages claimed longer than CLAIM_TIMEOUT ago but never acknowledged
   # are re-claimed. Only messages that finished dispatch (outbound_uuid set)
   # are claimable: a message persisted mid-request has no UUID yet and could
-  # never be acknowledged. When the gateway drives several SIM modems (one
-  # polling process per modem), `phone` restricts the claim to a single line.
+  # never be acknowledged. SMS only: the line also carries WhatsApp
+  # messages, which the Pi must never send (the partial index
+  # index_messages_on_unsent_sms_claimable matches this filter). When the
+  # gateway drives several SIM modems (one polling process per modem),
+  # `phone` restricts the claim to a single line.
   def claim_messages!(limit: 10, phone: nil)
     scope = messages.merge(PhoneLine.active)
     scope = scope.where(phone_lines: { phone: PhonyRails.normalize_number(phone) }) if phone.present?
 
     Message.transaction do
       ids = scope
+        .sms_channel
         .unsent_status
         .where.not(outbound_uuid: nil)
         .where("messages.claimed_at IS NULL OR messages.claimed_at < ?", CLAIM_TIMEOUT.ago)

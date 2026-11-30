@@ -34,6 +34,22 @@ class InboundRoutingTest < ActiveSupport::TestCase
     assert_equal :new_contact, route("+33639980001").outcome
   end
 
+  # The "Free Mobile" risk: a lookup by a nil number finds any contact saved
+  # without one.
+  test "never looks a contact up when the sender has no number once normalized" do
+    nobody = create(:contact, team: @sending_team)
+    nobody.update_columns(phone: nil)
+
+    routing = InboundRouting.new(from: "+33639980001", phone_line: @line)
+
+    routing.stub(:sender, nil) do
+      route = routing.route
+
+      assert_equal :not_a_person, route.outcome
+      assert_nil route.contact
+    end
+  end
+
   test "tells people from senders that are not" do
     assert InboundRouting.new(from: "+33639980001").person?
     assert InboundRouting.new(from: "0639980001").person?

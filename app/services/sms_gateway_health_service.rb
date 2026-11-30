@@ -3,6 +3,9 @@
 # the outbound queue itself. Returns a list of issues; run periodically via
 # `rake sms_gateway:check_health` (see cron.json) which forwards them to
 # Sentry and the logs.
+#
+# Every check here is about SMS (`sms_channel`): the lines also carry
+# WhatsApp messages, which fail, wait and get refused for other reasons.
 class SmsGatewayHealthService
   # A gateway that has not polled for this long is considered unreachable.
   GATEWAY_SEEN_TIMEOUT = 5.minutes
@@ -97,7 +100,7 @@ class SmsGatewayHealthService
   # picking up work.
   def stuck_queues
     per_line_issues(
-      Message.unsent_status.where(claimed_at: nil).where.not(outbound_uuid: nil)
+      Message.sms_channel.unsent_status.where(claimed_at: nil).where.not(outbound_uuid: nil)
         .where(created_at: ..QUEUE_AGE_THRESHOLD.ago)
     ) do |line, messages|
       oldest = messages.map(&:created_at).min
@@ -110,7 +113,7 @@ class SmsGatewayHealthService
   # automatically (the SMS may have left the modem) — a human must decide.
   def stale_claims
     per_line_issues(
-      Message.unsent_status.where(claimed_at: ..SmsGateway::CLAIM_TIMEOUT.ago)
+      Message.sms_channel.unsent_status.where(claimed_at: ..SmsGateway::CLAIM_TIMEOUT.ago)
     ) do |line, messages|
       Issue.new(:error, "line #{line.phone}",
         "#{messages.size} claimed message(s) never acknowledged (possible duplicate risk, manual action required)")
@@ -120,7 +123,7 @@ class SmsGatewayHealthService
   # Repeated modem-reported failures.
   def failure_streaks
     per_line_issues(
-      Message.failed_status.where.not(claimed_at: nil).where(updated_at: FAILURE_WINDOW.ago..)
+      Message.sms_channel.failed_status.where.not(claimed_at: nil).where(updated_at: FAILURE_WINDOW.ago..)
     ) do |line, messages|
       next if messages.size < FAILURE_THRESHOLD
 
@@ -134,7 +137,7 @@ class SmsGatewayHealthService
   # November 2026).
   def refusal_streaks
     per_line_issues(
-      Message.where(sender_type: "User", status: %w[rejected undeliverable expired])
+      Message.sms_channel.where(sender_type: "User", status: %w[rejected undeliverable expired])
         .where(updated_at: FAILURE_WINDOW.ago..).merge(PhoneLine.active).joins(:phone_line)
     ) do |line, messages|
       next if messages.size < REFUSAL_THRESHOLD
@@ -151,7 +154,7 @@ class SmsGatewayHealthService
   # status port down), so delivery is unknown.
   def missing_reports
     per_line_issues(
-      Message.submitted_status.joins(:phone_line)
+      Message.sms_channel.submitted_status.joins(:phone_line)
         .where(phone_lines: { provider: "sms_gateway", active: true })
         .where(updated_at: REPORT_GIVEN_UP_AFTER.ago..REPORT_OVERDUE_AFTER.ago)
     ) do |line, messages|

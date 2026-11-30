@@ -19,6 +19,26 @@ class Webhooks::Vonage::StatusesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "delivered", @message.reload.status
   end
 
+  # Vonage only ever sends SMS: a report naming a WhatsApp message is not about it.
+  test "should never apply a Vonage status to a WhatsApp message" do
+    @message.update_columns(channel: "whatsapp")
+
+    post vonage_statuses_path, params: { message_uuid: @message.outbound_uuid, status: "failed" }
+
+    assert_response :too_early
+    assert_equal "submitted", @message.reload.status
+  end
+
+  test "should never adopt a WhatsApp message by its reference" do
+    reference = SecureRandom.uuid
+    @message.update_columns(channel: "whatsapp", outbound_uuid: nil, provider_info: { "submission" => { "reference" => reference } })
+
+    post vonage_statuses_path, params: { message_uuid: SecureRandom.uuid, client_ref: reference, status: "failed" }
+
+    assert_response :too_early
+    assert_nil @message.reload.outbound_uuid
+  end
+
   test "should return too early if message is not found" do
     post vonage_statuses_path, params: { message_uuid: SecureRandom.uuid, status: "delivered" }
     assert_response :too_early

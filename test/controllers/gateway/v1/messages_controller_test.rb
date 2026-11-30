@@ -30,6 +30,17 @@ class Gateway::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal("delivered", @message.reload.status)
   end
 
+  # A gateway only ever sends SMS: a report under a WhatsApp message's uuid is
+  # not about it.
+  test "should never apply a gateway status to a WhatsApp message" do
+    @message.update_columns(channel: "whatsapp", status: "submitted")
+
+    patch gateway_v1_message_path(@message.outbound_uuid), params: { status: "failed" }, headers: auth_header
+
+    assert_response :not_found
+    assert_equal("submitted", @message.reload.status)
+  end
+
   # The daemon holds a delivery report back until "submitted" is acked, but a
   # retried "submitted" must still never undo what the network reported.
   test "should keep a final status when a late submitted arrives" do
