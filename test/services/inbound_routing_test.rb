@@ -64,4 +64,30 @@ class InboundRoutingTest < ActiveSupport::TestCase
 
     assert_equal vonage, InboundRouting.new(from: "+33639980001", to: vonage.phone.delete_prefix("+")).phone_line
   end
+
+  test "finds a WhatsApp sender's contact by the person before the number" do
+    recipient = create(:whatsapp_recipient, phone_line: @line)
+    linked = create(:contact, team: @reception_team, phone: "+33639980010", whatsapp_recipient: recipient)
+    create(:contact, team: @sending_team, phone: "+33639980011")
+
+    assert_equal linked, InboundRouting.new(from: "+33639980011", phone_line: @line, whatsapp_recipient: recipient).route.contact
+  end
+
+  test "routes a WhatsApp sender without a number by the person only" do
+    recipient = create(:whatsapp_recipient, phone_line: @line, phone: nil)
+
+    assert_equal :no_number, InboundRouting.new(from: nil, phone_line: @line, whatsapp_recipient: recipient).route.outcome
+
+    linked = create(:contact, team: @reception_team, whatsapp_recipient: recipient)
+    assert_equal linked, InboundRouting.new(from: nil, phone_line: @line, whatsapp_recipient: recipient).route.contact
+  end
+
+  test "lets a contact of another team reach a WhatsApp sender a team blocked" do
+    recipient = create(:whatsapp_recipient, phone_line: @line)
+    create(:contact, team: @reception_team, phone: "+33639980012", whatsapp_recipient: recipient, blocked_at: Time.current)
+    open = create(:contact, team: @sending_team, phone: "+33639980012")
+
+    route = InboundRouting.new(from: "+33639980012", phone_line: @line, whatsapp_recipient: recipient).route
+    assert_equal [ :contact, open ], [ route.outcome, route.contact ]
+  end
 end
