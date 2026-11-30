@@ -11,10 +11,14 @@ class WhatsappCronTest < ActiveSupport::TestCase
     Rails.application.load_tasks if Rake::Task.tasks.none? { |t| t.name == "whatsapp:every_ten_minutes" }
     ran = []
     Rake::Task["whatsapp:process_events"].stub(:invoke, -> { ran << :process; raise "boom" }) do
-      Rake::Task["whatsapp:fetch_media"].stub(:invoke, -> { ran << :fetch }) do
-        assert_raises(RuntimeError) { Rake::Task["whatsapp:every_ten_minutes"].execute }
+      Rake::Task["whatsapp:sync_templates"].stub(:invoke, -> { ran << :sync }) do
+        Rake::Task["whatsapp:expire_reminders"].stub(:invoke, -> { ran << :expire }) do
+          Rake::Task["whatsapp:fetch_media"].stub(:invoke, -> { ran << :fetch }) do
+            assert_raises(RuntimeError) { Rake::Task["whatsapp:every_ten_minutes"].execute }
+          end
+        end
       end
     end
-    assert_equal [ :process, :fetch ], ran
+    assert_equal [ :process, :sync, :expire, :fetch ], ran, "webhooks first: a delivery waiting there lands before the clock"
   end
 end
