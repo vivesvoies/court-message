@@ -381,4 +381,30 @@ class SmsGatewayHealthServiceWhatsappTest < ActiveSupport::TestCase
 
     assert_equal 1, issues_about("never handed to the SMS provider").size
   end
+
+  test "reports files people sent that were not fetched after an hour, while Meta still has them" do
+    received = ->(status, at) { create(:inbound_message, phone_line: @line, channel: :whatsapp, media_status: status, created_at: at) }
+    received.call("pending", 61.minutes.ago)
+    received.call("failed", 2.days.ago)
+    received.call("pending", 59.minutes.ago)
+    received.call("pending", 8.days.ago)
+    received.call("refused", 2.hours.ago)
+    received.call("attached", 2.hours.ago)
+
+    issues = issues_about("WhatsApp file(s) not fetched")
+
+    assert_equal 1, issues.size
+    assert_match "2 WhatsApp file(s) not fetched for over 1 hour (1 still tried, 1 given up", issues.first.message
+  end
+
+  test "reports production keeping files on the container's disk once a line has WhatsApp" do
+    assert_empty issues_about("container's disk"), "not outside production"
+
+    Rails.configuration.x.media_storage_must_last = true
+    assert_equal 1, issues_about("container's disk").size
+    @line.update!(whatsapp_phone_number_id: nil)
+    assert_empty issues_about("container's disk"), "no WhatsApp, no file"
+  ensure
+    Rails.configuration.x.media_storage_must_last = nil
+  end
 end

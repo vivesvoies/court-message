@@ -44,6 +44,8 @@ Rails.application.configure do
   # Scalingo's disk, emptied at each deploy and restart: files on it are
   # lost then. A bucket in France replaces it before media go live.
   config.active_storage.service = ENV.fetch("ACTIVE_STORAGE_SERVICE", "local").to_sym
+  # Files on the local disk are a health check error here (not on staging).
+  config.x.media_storage_must_last = true
 
   # Mount Action Cable outside main process or domain.
   # config.action_cable.mount_path = nil

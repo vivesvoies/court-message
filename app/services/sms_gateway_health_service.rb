@@ -50,6 +50,10 @@ class SmsGatewayHealthService
   # SMS taking over a WhatsApp message on a line without a gateway is two
   # steps (the switch, then the provider's call): one left half done.
   FALLBACK_HANDOFF_TIMEOUT = 2.minutes
+  # A received file is fetched within minutes; Meta's id for it dies after
+  # 7 days, so one still missing after an hour needs a look while it can
+  # still be fetched.
+  WHATSAPP_MEDIA_FETCH_TIMEOUT = 1.hour
 
   Issue = Struct.new(:severity, :subject, :message) do
     def to_s
@@ -61,7 +65,8 @@ class SmsGatewayHealthService
     stale_gateways + broken_modems + unstable_modems + failed_loopbacks + stuck_queues + stale_claims + failure_streaks +
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines +
       unprocessed_whatsapp_events + silent_whatsapp_lines + lost_whatsapp_answers + whatsapp_sends_without_status +
-      paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks
+      paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks + unfetched_whatsapp_media +
+      ephemeral_media_storage
   end
 
   private
@@ -314,6 +319,32 @@ class SmsGatewayHealthService
       Issue.new(:error, "line #{line.phone}",
         "#{messages.size} message(s) switched from WhatsApp to SMS but never handed to the SMS provider: resending them is safe")
     end
+  end
+
+  # Files people sent that never arrived: still pending after an hour (the
+  # job and the sweep keep failing), or failed for good this week.
+  def unfetched_whatsapp_media
+    per_line_issues(
+      Message.whatsapp_channel.where(media_status: %w[pending failed])
+        .where(created_at: WhatsappMediaFetch::MEDIA_ID_LIFETIME.ago..WHATSAPP_MEDIA_FETCH_TIMEOUT.ago)
+    ) do |line, messages|
+      pending = messages.count(&:media_pending?)
+      Issue.new(:error, "line #{line.phone}",
+        "#{messages.size} WhatsApp file(s) not fetched for over #{WHATSAPP_MEDIA_FETCH_TIMEOUT.inspect} " \
+        "(#{pending} still tried, #{messages.size - pending} given up; Meta drops them after 7 days): " \
+        "see provider_info media error")
+    end
+  end
+
+  # Files kept on Scalingo's disk, which each deploy and restart empties,
+  # while a line receives WhatsApp files: in production only
+  # (config.x.media_storage_must_last); staging accepts the loss.
+  def ephemeral_media_storage
+    return [] unless Rails.configuration.x.media_storage_must_last == true && ActiveStorage::Blob.service.is_a?(ActiveStorage::Service::DiskService)
+    return [] unless PhoneLine.active.where.not(whatsapp_phone_number_id: nil).exists?
+
+    [ Issue.new(:error, "storage", "files are stored on the container's disk, emptied at each deploy: " \
+      "set ACTIVE_STORAGE_SERVICE to the bucket in France") ]
   end
 
   # The same time of day, `count` weekdays (Monday to Friday) earlier.
