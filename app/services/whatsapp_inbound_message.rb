@@ -12,8 +12,8 @@
 #
 # The person's WhatsApp facts (WhatsappRecipient) are recorded first, under
 # their row lock, whatever the outcome: their message opens the 24-hour
-# window.
-# Nothing is ever sent back.
+# window, and releases the agent's words held for them (WhatsappKnock).
+# Nothing else is ever sent back.
 #
 # A photo, voice note or PDF: the bubble says what came (« Photo en cours de
 # réception… »), the message is `media_pending` with Meta's media id in
@@ -55,6 +55,9 @@ class WhatsappInboundMessage
     return @outcome = :duplicate if Message.exists?(provider_message_id: wamid)
 
     recipient.record_inbound!(at: sent_at, profile_name: @profile&.dig("profile", "name"))
+    # A tap on the knock, or any other message: the window is open, and the
+    # words held for them leave held now, sent once this item is committed.
+    WhatsappKnock.release!(recipient) if recipient.window_open?
 
     route = InboundRouting.new(from: phone, phone_line: @line, whatsapp_recipient: recipient).route
     @outcome = case route.outcome

@@ -14,6 +14,13 @@
 # - a `delivered` racing the switch either commits first (nothing matches)
 #   or lands later on the WhatsApp attempt, never on the SMS.
 #
+# A held message (WhatsappKnock) is taken over by its knock's attempt
+# only while it is still held: once the person's message released it, the
+# words are on their way on WhatsApp, and a late `failed` for the knock, an
+# agent's « Envoyer par SMS » or the sweep match nothing. Taking it over
+# ends its hold in the same UPDATE, so a release that comes after finds
+# nothing either.
+#
 # An agent's « Envoyer par SMS » under a message resting in `failed` (a
 # temporary refusal) matches `failed` only (`statuses`): a « Réessayer »
 # that got there first has moved it to `unsent`, and wins.
@@ -73,8 +80,10 @@ module WhatsappFallback
   end
 
   def self.still_whatsapp(message, attempt, statuses)
-    Message.where(id: message.id, channel: "whatsapp", status: statuses)
-      .where("provider_message_id IS NOT DISTINCT FROM ?", attempt&.provider_message_id)
+    scope = Message.where(id: message.id, channel: "whatsapp", status: statuses)
+    return scope.held.where(provider_message_id: nil) if attempt&.kind == "knock"
+
+    scope.where("provider_message_id IS NOT DISTINCT FROM ?", attempt&.provider_message_id)
   end
 
   def self.switch_to_sms(message, attempt, fallback, now, statuses)
@@ -88,7 +97,7 @@ module WhatsappFallback
     submission = gateway ? { "reference" => SecureRandom.uuid, "at" => now.utc.iso8601 } : nil
     info = { "whatsapp_fallback" => fallback, "submission" => submission }.compact
     still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, line&.id, info.to_json, now ]) == 1
-      phone_line_id = ?, channel = 'sms', channel_pinned = true, provider_message_id = NULL, status = 'unsent', claimed_at = NULL,
+      phone_line_id = ?, channel = 'sms', channel_pinned = true, provider_message_id = NULL, status = 'unsent', claimed_at = NULL, held_at = NULL,
       outbound_uuid = #{gateway ? 'gen_random_uuid()' : 'NULL'},
       provider_info = (COALESCE(provider_info, '{}'::jsonb) - 'submission') || ?::jsonb,
       updated_at = ?
@@ -100,7 +109,7 @@ module WhatsappFallback
   def self.undeliver(message, attempt, fallback, now, statuses, status: "undeliverable")
     info = { "whatsapp_fallback" => fallback }
     still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, status, info.to_json, now ]) == 1
-      status = ?::message_status, provider_info = COALESCE(provider_info, '{}'::jsonb) || ?::jsonb, updated_at = ?
+      status = ?::message_status, held_at = NULL, provider_info = COALESCE(provider_info, '{}'::jsonb) || ?::jsonb, updated_at = ?
     SQL
   end
   private_class_method :still_whatsapp, :switch_to_sms, :undeliver

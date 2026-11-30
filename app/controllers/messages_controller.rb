@@ -20,13 +20,16 @@ class MessagesController < ApplicationController
     # The way it goes is decided now, once, and shown on the bubble. A person
     # our SMS don't reach, outside a WhatsApp window, gets nothing unless the
     # agent asked for the SMS anyway (« Envoyer quand même »). A file goes
-    # on WhatsApp or not at all.
-    route = ChannelRouting.new(@message, sms_anyway: params[:sms_anyway].present?).decide
+    # on WhatsApp or not at all. Free words the agent chose to send « par
+    # WhatsApp » outside the window wait behind a knock (WhatsappKnock).
+    route = ChannelRouting.new(@message, sms_anyway: params[:sms_anyway].present?,
+      knock: params.dig(:message, :knock).present?).decide
     if route.blocked?
       @message.errors.add(:base, I18n.t(route.reason == :media_needs_whatsapp ? "messages.media_needs_whatsapp" : "messages.blocked"))
       return handle_response_with_errors
     end
     apply_route(route)
+    WhatsappKnock.hold(@message, template: route.whatsapp_template, subject: params.dig(:message, :knock_subject)) if route.knock?
 
     saved = save_once
     return respond_sent if saved == :already_sent
@@ -92,8 +95,8 @@ class MessagesController < ApplicationController
   end
 
   # « Envoyer par SMS » under a WhatsApp message that WhatsApp has not
-  # confirmed, or that Meta refused for a while (too many messages, a
-  # temporary error): the same words go by SMS, once (two clicks, or two
+  # confirmed, that Meta refused for a while (too many messages, a
+  # temporary error), or whose knock nobody tapped for a day: the same words go by SMS, once (two clicks, or two
   # agents, switch it once). An unconfirmed WhatsApp copy may still arrive.
   def send_by_sms
     @message = Message.find(params[:id])
@@ -106,6 +109,12 @@ class MessagesController < ApplicationController
       # Meta refused its last attempt: nothing is out on WhatsApp.
       attempt = @message.attempts.order(:id).last
       WhatsappFallback.take_over!(@message, attempt:, reason: :agent, statuses: %w[failed]) if attempt&.status == "refused"
+    elsif @message.held?
+      # Not tapped after a day: the agent may send the words by SMS. A tap
+      # that released them first wins (take_over! matches a held message
+      # only).
+      attempt = @message.attempts.find_by(id: @message.knock_attempt_id, kind: "knock")
+      WhatsappFallback.take_over!(@message, attempt:, reason: :agent) if attempt && @message.knock_untapped?
     elsif @message.delivery_unconfirmed? && @message.provider_message_id
       attempt = @message.attempts.find_by(provider_message_id: @message.provider_message_id)
       WhatsappFallback.take_over!(@message, attempt:, reason: :agent) if attempt
@@ -186,8 +195,8 @@ class MessagesController < ApplicationController
   # submissions at once see each other.
   def save_once
     token = params.dig(:message, :client_token).to_s
-    # A reminder too: a paid template, and words the person reads twice.
-    return @message.save unless (@message.media? || @message.team_template_id) && token.match?(/\A[0-9a-f-]{36}\z/)
+    # A reminder or a knock too: paid, and words the person reads twice.
+    return @message.save unless (@message.media? || @message.team_template_id || @message.held?) && token.match?(/\A[0-9a-f-]{36}\z/)
 
     Message.transaction do
       Message.connection.execute(Message.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtext(?))", "message-form-#{token}" ]))

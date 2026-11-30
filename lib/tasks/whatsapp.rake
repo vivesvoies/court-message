@@ -34,6 +34,12 @@ namespace :whatsapp do
     puts "whatsapp: reminders #{counts.map { |outcome, count| "#{outcome} #{count}" }.join(', ').presence || 'none expired'}"
   end
 
+  desc "Send the held messages a tap released, and hand to SMS those whose knock never left (run from cron)"
+  task release_held: :environment do
+    counts = WhatsappKnock.sweep!
+    puts "whatsapp: held messages #{counts.map { |outcome, count| "#{outcome} #{count}" }.join(', ').presence || 'nothing to do'}"
+  end
+
   # Scalingo allows 5 cron tasks per app: the WhatsApp ones run grouped. Each
   # step runs even if the one before it fails, and the first failure is raised
   # at the end so the run still shows as failed.
@@ -49,10 +55,10 @@ namespace :whatsapp do
   end
 
   # The events first: a `delivered` waiting there must land before a
-  # reminder is handed to SMS.
-  desc "Every 10 minutes: process pending webhook events, sync templates, expire reminders, fetch pending media"
+  # reminder is handed to SMS, and a tap before held messages are looked at.
+  desc "Every 10 minutes: process pending webhook events, sync templates, expire reminders, release held messages, fetch pending media"
   task every_ten_minutes: :environment do
-    run_steps(:process_events, :sync_templates, :expire_reminders, :fetch_media)
+    run_steps(:process_events, :sync_templates, :expire_reminders, :release_held, :fetch_media)
   end
 
   desc "Every night: purge processed events, then media older than 3 months"

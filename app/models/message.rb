@@ -116,6 +116,36 @@ class Message < ApplicationRecord
   # retried ack, a webhook arriving out of order) must never undo it.
   FINAL_STATUSES = %w[delivered rejected undeliverable expired].freeze
 
+  # Held: an agent's words waiting for the person to tap the knock
+  # (WhatsappKnock), never sent as text before that.
+  scope :held, -> { where.not(held_at: nil) }
+
+  def held?
+    held_at.present?
+  end
+
+  # What is known of the knock this message waits (or waited) behind: its
+  # subject, its button's words, its attempt, when it left, when the
+  # person's message released it. Empty for a message never held.
+  def knock_info
+    provider_info&.dig("held") || {}
+  end
+
+  def knock_attempt_id
+    knock_info["knock_attempt_id"]
+  end
+
+  # When a held message counts as not tapped (« Pas encore lu »): a day
+  # after its knock left.
+  def knock_untapped_at
+    knocked = knock_info["knocked_at"]
+    knocked && Time.zone.parse(knocked) + WhatsappKnock::UNTAPPED_AFTER
+  end
+
+  def knock_untapped?(now = Time.current)
+    held? && knock_untapped_at.present? && knock_untapped_at <= now
+  end
+
   # A message written from a reminder modèle: it has an appointment.
   def reminder?
     team_template_id.present? && event_at.present?

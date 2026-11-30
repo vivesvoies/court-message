@@ -18,7 +18,10 @@
 #    is left). WhatsappProvider checks the walls again when it sends (the
 #    budget, 3 paid sends per person in 24 hours, the time left): a wall
 #    then hands the message to SMS at once.
-#    Free text outside the window goes as in 4 (the knock comes later).
+#    Free text the agent chose to send « par WhatsApp » (`knock`), for a
+#    person we start with on WhatsApp, with a knock Meta lets us use, paid
+#    sends on and the budget not spent → held behind a knock
+#    (WhatsappKnock): the words go once the person taps. Otherwise as in 4.
 # 4. Otherwise → SMS, unless our SMS are known not to reach the person
 #    (Contact#sms_refused?): then nothing goes by default, and the agent
 #    may still send it by SMS (`sms_anyway`). A reminder that could not
@@ -36,6 +39,7 @@ class ChannelRouting
     def sms? = channel == "sms"
     def blocked? = channel.nil?
     def template? = kind == "template"
+    def knock? = kind == "knock"
   end
 
   # How long a reminder may wait on WhatsApp: until 45 minutes before the
@@ -59,9 +63,10 @@ class ChannelRouting
     ttl >= REMINDER_TTL_MIN || (sms_refused && ttl >= META_TTL_MIN)
   end
 
-  def initialize(message, sms_anyway: false, now: Time.current)
+  def initialize(message, sms_anyway: false, knock: false, now: Time.current)
     @message = message
     @sms_anyway = sms_anyway
+    @knock = knock
     @now = now
   end
 
@@ -72,6 +77,7 @@ class ChannelRouting
 
     reminder = reminder_template if @message.reminder?
     return reminder if reminder
+    return knock if @knock && !@message.reminder? && knock_available?
 
     if contact&.sms_refused?
       return Decision.new(channel: "sms", pinned: true, reason: :sms_anyway) if @sms_anyway
@@ -92,6 +98,20 @@ class ChannelRouting
   # send leaves, but not `unreachable_at`: route paid sends through here.
   def starts_on_whatsapp?
     contact.present? && contact.channel == "whatsapp" && whatsapp_line.present? && !recipient&.unreachable?
+  end
+
+  # Whether the agent's free words may wait behind a knock: the window is
+  # closed, we start with the person on WhatsApp, Meta lets us use a knock
+  # (approved, utility), paid sends are on and the month's budget is not
+  # spent. WhatsappProvider checks the walls again when the knock leaves.
+  def knock_available?
+    !free_reply? && starts_on_whatsapp? && knock_template.present? && !WhatsappSpend.paid_sends_off? && !budget_spent?
+  end
+
+  def knock_template
+    return @knock_template if defined?(@knock_template)
+
+    @knock_template = WhatsappKnock.template_for(whatsapp_line)
   end
 
   # The person as WhatsApp knows them on the team's line, if anyone.
@@ -133,6 +153,11 @@ class ChannelRouting
 
     Decision.new(channel: "whatsapp", kind: "template", phone_line: whatsapp_line, pinned: false, reason: :reminder,
       whatsapp_template: template, ttl:)
+  end
+
+  def knock
+    Decision.new(channel: "whatsapp", kind: "knock", phone_line: whatsapp_line, pinned: true, reason: :knock,
+      whatsapp_template: knock_template)
   end
 
   # Read without a lock, to announce it: WhatsappProvider reserves on the
