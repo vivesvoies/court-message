@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100800) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100900) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -209,6 +209,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100800) do
     t.index ["invited_by_id"], name: "index_users_on_invited_by_id"
     t.index ["invited_by_type", "invited_by_id"], name: "index_users_on_invited_by"
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
+  end
+
+  create_table "whatsapp_events", force: :cascade do |t|
+    t.jsonb "payload", null: false
+    t.string "dedup_key"
+    t.datetime "received_at", null: false
+    t.datetime "processed_at"
+    t.text "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dedup_key"], name: "index_whatsapp_events_on_dedup_key", unique: true, where: "(dedup_key IS NOT NULL)"
+    t.index ["received_at"], name: "index_whatsapp_events_unprocessed", where: "(processed_at IS NULL)"
   end
 
   create_table "whatsapp_recipients", force: :cascade do |t|
