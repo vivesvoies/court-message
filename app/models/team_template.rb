@@ -54,9 +54,12 @@ class TeamTemplate < ApplicationRecord
   DAYS = %w[dimanche lundi mardi mercredi jeudi vendredi samedi].freeze
   MONTHS = %w[janvier février mars avril mai juin juillet août septembre octobre novembre décembre].freeze
 
-  # The two reminders, as their Meta templates (`rappel_rdv`,
-  # `rappel_atelier`) word them. Installed per team (install_standard!):
-  # the organisation's name is in the wording.
+  # The two reminders and the workshop invitation, as their Meta templates
+  # (`rappel_rdv`, `rappel_atelier`, `invitation_atelier`) word them.
+  # Installed per team (install_standard!): the organisation's name is in
+  # the wording. The invitation goes as its template only if Meta approved
+  # it as utility, as any other; otherwise by SMS. One person at a time:
+  # no batch.
   STANDARD = [
     { key: "rappel_rdv", title: "Rappel de rendez-vous", position: 1,
       body: "Pimms Médiation Nîmes : vous avez rendez-vous {{date}} à {{heure}} avec {{conseiller}}, {{lieu}}. " \
@@ -86,6 +89,20 @@ class TeamTemplate < ApplicationRecord
         { "id" => "confirm", "title" => "Je viens" },
         { "id" => "decline", "title" => "Je ne pourrai pas" },
         { "id" => "call", "title" => "Appeler le Pimms", "type" => "phone" }
+      ] },
+    { key: "invitation_atelier", title: "Invitation à un atelier", position: 3,
+      body: "Pimms Médiation Nîmes : dans le cadre de votre accompagnement, votre conseiller vous propose l’atelier {{atelier}}, " \
+            "le {{date}} de {{debut}} à {{fin}}, {{lieu}}. Gratuit.",
+      fields: [
+        { "name" => "atelier", "label" => "Atelier", "type" => "text", "placeholder" => "« Premiers pas sur internet »" },
+        { "name" => "date", "label" => "Date", "type" => "date" },
+        { "name" => "debut", "label" => "Début", "type" => "time", "starts" => true },
+        { "name" => "fin", "label" => "Fin", "type" => "time", "after" => "debut" },
+        { "name" => "lieu", "label" => "Lieu", "type" => "place" }
+      ],
+      buttons: [
+        { "id" => "accept", "title" => "Je m’inscris" },
+        { "id" => "decline", "title" => "Pas cette fois" }
       ] }
   ].freeze
 

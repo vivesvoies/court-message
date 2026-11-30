@@ -37,5 +37,13 @@ FactoryBot.define do
       fields { TeamTemplate::STANDARD.second[:fields] }
       buttons { TeamTemplate::STANDARD.second[:buttons] }
     end
+
+    factory :invitation_team_template do
+      key { "invitation_atelier" }
+      title { "Invitation à un atelier" }
+      body { TeamTemplate::STANDARD.third[:body] }
+      fields { TeamTemplate::STANDARD.third[:fields] }
+      buttons { TeamTemplate::STANDARD.third[:buttons] }
+    end
   end
 end
