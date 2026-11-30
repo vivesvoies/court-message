@@ -42,6 +42,24 @@ class WhatsappEvent < ApplicationRecord
     inserted.any? ? find(inserted.first["id"]) : find_by!(dedup_key:)
   end
 
+  # The request processes its event at once: the sweep leaves it this long,
+  # so that it does not race a request still at work.
+  SWEEP_AFTER = 1.minute
+
+  # The sweep: every event the request left unprocessed (the app died, an
+  # item failed), oldest first. An item that fails again stays recorded on
+  # its event, and the health check reports it.
+  def self.process_pending!(now: Time.current)
+    ids = unprocessed.where(received_at: ..now - SWEEP_AFTER).order(:received_at).pluck(:id)
+    processed = ids.count do |id|
+      WhatsappWebhook.process(id)
+    rescue StandardError => e
+      Sentry.capture_exception(e, extra: { whatsapp_event_id: id })
+      false
+    end
+    { processed:, left: ids.size - processed }
+  end
+
   def processed?
     processed_at.present?
   end

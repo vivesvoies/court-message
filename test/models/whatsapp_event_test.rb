@@ -55,4 +55,34 @@ class WhatsappEventTest < ActiveSupport::TestCase
 
     assert_equal(2, WhatsappEvent.count)
   end
+
+  test "the sweep processes what the request left, and leaves a request at work alone" do
+    line = create(:phone_line, whatsapp_phone_number_id: "106540352242922")
+    create(:team).tap { |team| line.update!(inbound_team: team) }
+    payload = ->(wamid) {
+      { "object" => "whatsapp_business_account", "entry" => [ { "id" => "1", "changes" => [ { "field" => "messages", "value" => {
+        "metadata" => { "phone_number_id" => "106540352242922" },
+        "messages" => [ { "from" => "33639980070", "id" => wamid, "timestamp" => Time.current.to_i.to_s, "type" => "text", "text" => { "body" => "Bonjour" } } ]
+      } } ] } ] }
+    }
+    left = WhatsappEvent.record!(payload.("wamid.left"), received_at: 5.minutes.ago)
+    fresh = WhatsappEvent.record!(payload.("wamid.fresh"))
+    done = WhatsappEvent.record!(payload.("wamid.done"), received_at: 5.minutes.ago)
+    done.update!(processed_at: 4.minutes.ago)
+
+    assert_equal({ processed: 1, left: 0 }, WhatsappEvent.process_pending!)
+
+    assert left.reload.processed?
+    assert_not fresh.reload.processed?
+    assert Message.exists?(provider_message_id: "wamid.left")
+    assert_not Message.exists?(provider_message_id: "wamid.done")
+  end
+
+  test "the sweep counts an event that fails again as left" do
+    WhatsappEvent.record!({ "entry" => [ { "changes" => [ { "field" => "messages", "value" => {
+      "metadata" => { "phone_number_id" => "unknown" }, "messages" => [ { "id" => "wamid.x" } ]
+    } } ] } ] }, received_at: 5.minutes.ago)
+
+    assert_equal({ processed: 0, left: 1 }, WhatsappEvent.process_pending!)
+  end
 end
