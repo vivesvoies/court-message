@@ -209,7 +209,7 @@ class WhatsappInboundMessageTest < ActionMailer::TestCase
     receive_whatsapp(:message_audio, wamid: "wamid.audio")
     receive_whatsapp(:message_document, wamid: "wamid.document")
 
-    assert_equal "Photo en cours de réception… Légende : « Mon attestation »", message_for("wamid.image").content
+    assert_equal "Photo en cours de réception… Légende\u00a0: «\u00a0Mon attestation\u00a0»", message_for("wamid.image").content
     assert_equal "1003383421387256", message_for("wamid.image").provider_info.dig("message", "image", "id")
     assert_equal "Message vocal en cours de réception…", message_for("wamid.audio").content
     assert_equal "Document : avis-imposition.pdf", message_for("wamid.document").content

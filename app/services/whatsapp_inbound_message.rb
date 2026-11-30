@@ -102,7 +102,8 @@ class WhatsappInboundMessage
 
   def with_caption(text)
     caption = @item.dig(type, "caption").to_s.strip
-    caption.present? ? "#{text} Légende : « #{caption} »" : text
+    # Non-breaking spaces: the bubble never wraps before the colon or inside « ».
+    caption.present? ? "#{text} Légende\u00a0: «\u00a0#{caption}\u00a0»" : text
   end
 
   def document
