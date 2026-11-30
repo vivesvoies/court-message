@@ -166,6 +166,26 @@ class MessageTest
       end
     end
 
+    def test_nothing_replaces_delivered
+      (Message::PROVIDER_STATUSES - [ "delivered" ]).each do |late|
+        @message.update_columns(status: "delivered", provider_info: { "delivery_report" => { "code" => 0 } })
+
+        assert(@message.record_provider_status!(late, report: { "code" => 0x65 }), "ignored, not refused: #{late}")
+        assert_equal("delivered", @message.reload.status, late)
+        assert_equal({ "code" => 0 }, @message.provider_info["delivery_report"], "the ignored report leaves the kept one alone")
+      end
+    end
+
+    def test_delivered_follows_an_earlier_failure
+      %w[failed rejected undeliverable expired].each do |earlier|
+        @message.update_columns(status: earlier)
+
+        @message.record_provider_status!("delivered")
+
+        assert_equal("delivered", @message.reload.status, earlier)
+      end
+    end
+
     def test_submitted_still_follows_a_modem_failure_retried_by_the_gateway
       @message.update_columns(status: "failed")
 

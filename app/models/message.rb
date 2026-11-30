@@ -122,15 +122,15 @@ class Message < ApplicationRecord
   # callbacks racing each other cannot both read the old status: with FOR NO
   # KEY UPDATE, which does not block the foreign key check of a conversation
   # pointing at this message as its last one. Call it on a record without
-  # unsaved changes (the lock reloads it). Returns
-  # false for a status no provider may set or a failed save; true otherwise,
-  # including when a late "submitted" is ignored.
+  # unsaved changes (the lock reloads it). Returns false for a status no
+  # provider may set or a failed save; true otherwise, including when a
+  # status is ignored because it is outranked (see #outranks?).
   def record_provider_status!(new_status, report: nil)
     new_status = new_status.to_s
     return false unless PROVIDER_STATUSES.include?(new_status)
 
     with_lock("FOR NO KEY UPDATE") do
-      next true if new_status == "submitted" && FINAL_STATUSES.include?(status)
+      next true if outranks?(new_status)
 
       self.provider_info = (provider_info || {}).merge("delivery_report" => report) if report.present?
       self.status = new_status
@@ -162,6 +162,18 @@ class Message < ApplicationRecord
   end
 
   private
+
+  # Whether the current status must stay over the one just reported, which
+  # may be late, repeated or out of order. A rank: "submitted" comes before
+  # any final word from the network; "delivered" (the phone has it) is the
+  # last word, and no later failure, refusal or expiry replaces it. Below
+  # "delivered", the newest report wins: a modem failure retried by the
+  # gateway goes back to "submitted".
+  def outranks?(new_status)
+    return new_status != "delivered" if delivered_status?
+
+    new_status == "submitted" && FINAL_STATUSES.include?(status)
+  end
 
   def associate_user_with_conversation
     if sender_type == "User"
