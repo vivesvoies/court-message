@@ -161,8 +161,9 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-// One line of preview when the WhatsApp cue takes the second.
-.Conversation__sub--short {
+// One line of preview while the WhatsApp cue takes the second; two again
+// once the page removes the cue.
+.Conversation__sub:has(+ .Conversation__cue) {
   -webkit-line-clamp: 1;
 }
 // « À répondre avant demain 10 h 12 »: the end of the free WhatsApp window.
