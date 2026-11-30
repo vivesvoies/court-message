@@ -1,5 +1,5 @@
 class MessagesController < ApplicationController
-  authorize_resource except: :retry
+  authorize_resource except: %i[retry send_by_sms]
 
   def new
     @message = Message.new
@@ -14,6 +14,16 @@ class MessagesController < ApplicationController
 
     @message.sender = Current.user
     @conversation = @message.conversation
+
+    # The way it goes is decided now, once, and shown on the bubble. A person
+    # our SMS don't reach, outside a WhatsApp window, gets nothing unless the
+    # agent asked for the SMS anyway (« Envoyer quand même »).
+    route = ChannelRouting.new(@message, sms_anyway: params[:sms_anyway].present?).decide
+    if route.blocked?
+      @message.errors.add(:base, I18n.t("messages.blocked"))
+      return handle_response_with_errors
+    end
+    apply_route(route)
 
     if @message.save
       outbound = OutboundMessagesService.new(@message)
@@ -40,10 +50,20 @@ class MessagesController < ApplicationController
     # send twice through Vonage. The row lock makes the second wait, then
     # find the message queued. The provider is called after the lock.
     retrying = @message.with_lock do
-      next false unless @message.retryable?
+      # A WhatsApp send whose answer was lost may also be sent again, by an
+      # agent only: its bubble says it may already have gone out.
+      lost = WhatsappProvider.answer_lost?(@message)
+      next false unless @message.retryable? || lost
 
+      # The lost attempt is settled by hand: it no longer blocks a new one,
+      # and a late webhook for it lands on it, never on the message.
+      @message.attempts.pending.update_all(status: "abandoned", updated_at: Time.current) if lost
       @message.prepare_retry
       @message.status = :unsent
+      # Routed again, as a new message would be: a WhatsApp window may have
+      # closed since. A channel pinned (by the agent, or by SMS taking over)
+      # stays. An agent asking again for an SMS gets it, refused or not.
+      apply_route(ChannelRouting.new(@message, sms_anyway: true).decide)
       @message.save!
     end
     return head :unprocessable_entity unless retrying
@@ -56,7 +76,31 @@ class MessagesController < ApplicationController
     end
   end
 
+  # « Envoyer par SMS » under a WhatsApp message that WhatsApp has not
+  # confirmed: the same words go by SMS, once (two clicks, or two agents,
+  # switch it once). The WhatsApp copy may still arrive.
+  def send_by_sms
+    @message = Message.find(params[:id])
+    authorize! :create, @message
+
+    attempt = @message.attempts.find_by(provider_message_id: @message.provider_message_id) if @message.provider_message_id
+    allowed = @message.whatsapp_channel? && @message.delivery_unconfirmed? && attempt && !@message.conversation.contact.sms_refused?
+    return head :unprocessable_entity unless allowed && WhatsappFallback.take_over!(@message, attempt:, reason: :agent) == :sms
+
+    @message.reload
+    respond_to do |format|
+      format.turbo_stream { render turbo_stream: turbo_stream.replace(@message, partial: "messages/message", locals: { message: @message }) }
+      format.html { redirect_to [ @message.conversation.team, @message.conversation ] }
+    end
+  end
+
   private
+
+  def apply_route(route)
+    @message.channel = route.channel
+    @message.channel_pinned = route.pinned
+    @message.phone_line = route.phone_line if route.whatsapp?
+  end
 
   def message_params
     params.fetch(:message).permit(:conversation_id, :content)
@@ -70,6 +114,8 @@ class MessagesController < ApplicationController
       }
       format.turbo_stream {
         flash.now[:notice] = @message.errors.full_messages.join(", ")
+        # Unprocessable: the composer keeps the agent's words.
+        render :create, status: (@message.errors.any? ? :unprocessable_entity : :ok)
       }
     end
   end

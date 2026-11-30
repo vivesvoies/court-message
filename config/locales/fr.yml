@@ -335,6 +335,9 @@ fr:
       delivered: "Envoyé"
     retry: "↺ Réessayer"
 
+      send_anyway: "Envoyer quand même"
+      channel_whatsapp: "WhatsApp"
+      channel_sms: "SMS"
   invitations:
     notice:
       user_add_to_team: "Le membre a été ajouté à votre équipe"
@@ -346,6 +349,12 @@ fr:
       new_template: "Nouveau modèle"
     create:
       success: "Nouveau template enregistré."
+    send_by_sms: "Envoyer par SMS"
+    blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne."
+    may_have_gone: "Ce message est peut-être déjà parti."
+    may_still_arrive: "Le message WhatsApp pourra encore arriver."
+    fell_back: "WhatsApp n’a pas pu remettre ce message : il est parti par SMS."
+    arrived_too: "Arrivé aussi sur WhatsApp à %{time}."
       not_blank: "Impossible de crée un modèle vide"
     update:
       template_updated: ""

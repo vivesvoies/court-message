@@ -49,8 +49,10 @@ class MessageAttempt < ApplicationRecord
   KINDS = %w[text interactive template knock].freeze
   # pending: no answer from the provider yet (also after a timeout);
   # refused: the provider said no at once, nothing was sent;
-  # accepted: the provider took it, with its id; then what its webhooks say.
-  STATUSES = %w[pending refused accepted sent delivered read failed].freeze
+  # accepted: the provider took it, with its id; then what its webhooks say;
+  # abandoned: its answer was lost, and an agent sent the message again
+  # (a late webhook may still move it on, never the message).
+  STATUSES = %w[pending refused accepted abandoned sent delivered read failed].freeze
 
   belongs_to :message
 
