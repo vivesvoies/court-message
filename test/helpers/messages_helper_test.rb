@@ -96,6 +96,9 @@ class MessagesHelperTest < ActionView::TestCase
     assert_includes html, 'data-controller="reveal"'
     assert_match(/<div class="Message__later" hidden="hidden"/, html, "hidden until the 10 minutes have passed")
     assert_includes html, retry_message_path(message)
+
+    sms = create(:outbound_message, status: :unsent, provider_info: message.provider_info)
+    assert_not_includes render(partial: "messages/message", locals: { message: sms }), "peut-être déjà parti", "an SMS has its own checks"
   end
 
   test "a WhatsApp message not confirmed may go by SMS, unless our SMS don't reach the person" do

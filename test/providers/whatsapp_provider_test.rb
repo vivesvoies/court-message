@@ -183,6 +183,16 @@ class WhatsappProviderTest < ActiveSupport::TestCase
     assert @message.reload.sms_channel?
   end
 
+  test "a line Meta switched off after routing: SMS, and Meta is never called" do
+    @line.pause_whatsapp!("Meta error 190")
+
+    result = submit
+
+    assert_equal :line, result.reason
+    assert_empty @client.calls
+    assert @message.reload.sms_channel?
+  end
+
   test "is the only caller of Meta's messages endpoint" do
     callers = Dir[Rails.root.join("{app,lib,config}/**/*.rb")].select do |file|
       File.read(file).match?(/\.send_message\(|graph\.facebook\.com/)

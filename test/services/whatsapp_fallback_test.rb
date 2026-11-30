@@ -26,6 +26,24 @@ class WhatsappFallbackTest < ActiveSupport::TestCase
     assert_equal [ message ], @line.sms_gateway.claim_messages!.to_a
   end
 
+  test "on a gateway line there is no second step to crash in" do
+    conversation = whatsapp_conversation(line: whatsapp_line(provider: "sms_gateway", sms_gateway: create(:sms_gateway)))
+    message, attempt = accepted_message(conversation)
+
+    OutboundMessagesService.stub(:new, ->(*) { flunk "a second step" }) do
+      WhatsappFallback.take_over!(message, attempt:, reason: :test)
+    end
+
+    assert message.reload.outbound_uuid
+  end
+
+  test "a send no attempt carried (a wall said no) is taken over once" do
+    message = agent_message(whatsapp_conversation)
+
+    assert_equal :sms, WhatsappFallback.take_over!(message, attempt: nil, reason: :walled)
+    assert_nil WhatsappFallback.take_over!(Message.find(message.id), attempt: nil, reason: :walled), "now an SMS: never again"
+  end
+
   test "on a line without a gateway, the SMS goes through its provider after the commit" do
     message, attempt = accepted_message(whatsapp_conversation)
 

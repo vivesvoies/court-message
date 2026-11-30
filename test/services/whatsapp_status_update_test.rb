@@ -31,6 +31,7 @@ class WhatsappStatusUpdateTest < ActiveSupport::TestCase
     status!("read")
     assert_equal "read", @attempt.reload.status
     assert @attempt.message.reload.delivered_status?
+    assert @attempt.message.read_at, "« Lu »"
   end
 
   test "never lets a late sent or failed replace delivered" do

@@ -145,6 +145,7 @@ class MessagesWhatsappControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
     assert message.reload.whatsapp_channel?
+    assert message.submitted_status?, "left as it was"
   end
 
   test "agents outside the team can't send by SMS" do
