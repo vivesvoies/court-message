@@ -50,14 +50,19 @@ class WhatsappWebhook
   private
 
   def lock
-    connection.select_value("SELECT pg_try_advisory_lock(#{LOCK_NAMESPACE}, #{Integer(@event_id) & 0x7fffffff})")
+    advisory("pg_try_advisory_lock")
   end
 
   def unlock
-    connection.select_value("SELECT pg_advisory_unlock(#{LOCK_NAMESPACE}, #{Integer(@event_id) & 0x7fffffff})")
+    advisory("pg_advisory_unlock")
   end
 
-  def connection = WhatsappEvent.connection
+  # Session-level: held across the items' transactions, released at the end.
+  def advisory(function)
+    WhatsappEvent.connection.select_value(
+      WhatsappEvent.sanitize_sql_array([ "SELECT #{function}(?, ?)", LOCK_NAMESPACE, Integer(@event_id) & 0x7fffffff ])
+    )
+  end
 
   def process_items(event)
     handled = event.handled_items.to_set
