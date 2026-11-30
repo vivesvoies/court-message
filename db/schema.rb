@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100800) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -34,6 +34,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
     t.datetime "blocked_at"
     t.bigint "blocked_by_id"
     t.datetime "sms_refused_at"
+    t.bigint "whatsapp_recipient_id"
     t.index ["blocked_by_id"], name: "index_contacts_on_blocked_by_id"
     t.index ["created_by_id"], name: "index_contacts_on_created_by_id"
     t.index ["notes_last_editor_id"], name: "index_contacts_on_notes_last_editor_id"
@@ -41,6 +42,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
     t.index ["team_id", "phone"], name: "index_contacts_on_team_id_and_phone", unique: true
     t.index ["team_id"], name: "index_contacts_on_team_id"
     t.index ["team_id"], name: "index_contacts_unidentified_by_team", where: "(((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))"
+    t.index ["whatsapp_recipient_id"], name: "index_contacts_on_whatsapp_recipient_id", where: "(whatsapp_recipient_id IS NOT NULL)"
   end
 
   create_table "conversations", force: :cascade do |t|
@@ -209,6 +211,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
+  create_table "whatsapp_recipients", force: :cascade do |t|
+    t.bigint "phone_line_id", null: false
+    t.string "bsuid"
+    t.string "phone"
+    t.string "profile_name"
+    t.datetime "opted_in_at"
+    t.string "opt_in_source"
+    t.bigint "opted_in_by_id"
+    t.datetime "stopped_at"
+    t.bigint "stopped_by_id"
+    t.datetime "last_inbound_at"
+    t.datetime "unreachable_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["opted_in_by_id"], name: "index_whatsapp_recipients_on_opted_in_by_id"
+    t.index ["phone_line_id", "bsuid"], name: "index_whatsapp_recipients_on_phone_line_id_and_bsuid", unique: true, where: "(bsuid IS NOT NULL)"
+    t.index ["phone_line_id", "phone"], name: "index_whatsapp_recipients_on_phone_line_id_and_phone", unique: true, where: "(phone IS NOT NULL)"
+    t.index ["stopped_by_id"], name: "index_whatsapp_recipients_on_stopped_by_id"
+    t.check_constraint "bsuid IS NOT NULL OR phone IS NOT NULL", name: "whatsapp_recipients_identified"
+  end
+
   create_table "whatsapp_templates", force: :cascade do |t|
     t.string "name", null: false
     t.string "language", null: false
@@ -226,6 +249,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
   add_foreign_key "contacts", "users", column: "blocked_by_id"
   add_foreign_key "contacts", "users", column: "created_by_id"
   add_foreign_key "contacts", "users", column: "notes_last_editor_id"
+  add_foreign_key "contacts", "whatsapp_recipients"
   add_foreign_key "conversations", "contacts"
   add_foreign_key "conversations", "messages", column: "last_message_id"
   add_foreign_key "memberships", "teams"
@@ -239,4 +263,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
   add_foreign_key "phone_lines", "teams", column: "inbound_team_id"
   add_foreign_key "teams", "phone_lines"
   add_foreign_key "templates", "users"
+  add_foreign_key "whatsapp_recipients", "phone_lines"
+  add_foreign_key "whatsapp_recipients", "users", column: "opted_in_by_id"
+  add_foreign_key "whatsapp_recipients", "users", column: "stopped_by_id"
 end
