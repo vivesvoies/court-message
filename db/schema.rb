@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100300) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100400) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -181,6 +181,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100300) do
     t.index ["invited_by_id"], name: "index_users_on_invited_by_id"
     t.index ["invited_by_type", "invited_by_id"], name: "index_users_on_invited_by"
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
+  end
+
+  create_table "whatsapp_templates", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "language", null: false
+    t.string "template_key"
+    t.string "variant", default: "standard", null: false
+    t.string "category", null: false
+    t.string "status", default: "pending", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name", "language"], name: "index_whatsapp_templates_on_name_and_language", unique: true
+    t.index ["template_key", "language", "variant"], name: "index_whatsapp_templates_on_modele", unique: true, where: "(template_key IS NOT NULL)"
   end
 
   add_foreign_key "contacts", "teams"
