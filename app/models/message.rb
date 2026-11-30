@@ -3,6 +3,8 @@
 # Table name: messages
 #
 #  id              :bigint           not null, primary key
+#  channel         :string           default("sms"), not null
+#  channel_pinned  :boolean          default(FALSE), not null
 #  claimed_at      :datetime
 #  content         :string
 #  outbound_uuid   :uuid
@@ -41,6 +43,14 @@ class Message < ApplicationRecord
     failed: "failed",
     deleted: "deleted"
   }, suffix: true
+
+  # Which way the message went or came. The line is shared by both channels,
+  # so every query of the SMS path (gateway claims, fallback, health checks,
+  # status reports) selects `sms_channel`: a WhatsApp message must never be
+  # claimed, re-routed or counted as an SMS. `channel_pinned` says routing
+  # may no longer change it (the agent chose, or SMS took over a WhatsApp
+  # send).
+  enum :channel, { sms: "sms", whatsapp: "whatsapp" }, suffix: true, validate: true
 
   belongs_to :conversation, touch: true
   belongs_to :sender, polymorphic: true

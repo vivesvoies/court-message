@@ -3,6 +3,8 @@
 # Table name: messages
 #
 #  id              :bigint           not null, primary key
+#  channel         :string           default("sms"), not null
+#  channel_pinned  :boolean          default(FALSE), not null
 #  claimed_at      :datetime
 #  content         :string
 #  outbound_uuid   :uuid
@@ -44,6 +46,20 @@ class MessageTest
 
       assert_equal(message_from_user.direction, :outbound)
       assert_equal(message_from_contact.direction, :inbound)
+    end
+
+    def test_a_message_is_an_sms_unless_said_otherwise
+      message = Message.new
+
+      assert(message.sms_channel?)
+      assert_not(message.channel_pinned?)
+    end
+
+    def test_refuses_a_channel_it_does_not_know
+      message = build(:outbound_message, channel: "carrier_pigeon")
+
+      assert_not(message.valid?)
+      assert(message.errors.added?(:channel, :inclusion, value: "carrier_pigeon"))
     end
 
     def test_valid_statuses

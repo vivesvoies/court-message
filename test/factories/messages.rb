@@ -3,6 +3,8 @@
 # Table name: messages
 #
 #  id              :bigint           not null, primary key
+#  channel         :string           default("sms"), not null
+#  channel_pinned  :boolean          default(FALSE), not null
 #  claimed_at      :datetime
 #  content         :string
 #  outbound_uuid   :uuid
