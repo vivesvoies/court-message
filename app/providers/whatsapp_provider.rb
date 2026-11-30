@@ -365,6 +365,9 @@ class WhatsappProvider
 
     attempt.update!(status: "refused", error_code: answer.error_code,
       error_details: (answer.details || {}).merge("title" => WhatsappClient.scrubbed(answer.error_title), "outcome" => answer.outcome.to_s))
+    # The person before the month's spend row, as `reserve` takes them: a
+    # paid send to them reserving now waits, never deadlocks.
+    WhatsappKnock.lock_recipient(message) if attempt.kind == "knock"
     WhatsappSpend.release!(message.phone_line_id, WhatsappSpend.month_of(attempt.created_at)) if attempt.price_cents.to_f.positive?
 
     # Missing configuration fails every send on the line: as Meta's account
