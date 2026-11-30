@@ -49,7 +49,11 @@ class MessagesController < ApplicationController
     # Two clicks at once (or two agents) would both see "undeliverable" and
     # send twice through Vonage. The row lock makes the second wait, then
     # find the message queued. The provider is called after the lock.
-    retrying = @message.with_lock do
+    retrying = Message.transaction do
+      # Locks in the order every WhatsApp path takes them: the attempt (a
+      # status webhook locks it first), then the message.
+      @message.attempts.pending.lock.to_a
+      @message.lock!
       # A WhatsApp send whose answer was lost may also be sent again, by an
       # agent only: its bubble says it may already have gone out.
       lost = WhatsappProvider.answer_lost?(@message)
