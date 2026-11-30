@@ -74,7 +74,7 @@ class PhoneLine < ApplicationRecord
   # Meta's id for the number on WhatsApp: a webhook names its line by it.
   # Backed by a partial unique index.
   validates :whatsapp_phone_number_id, uniqueness: true, allow_nil: true
-  normalizes :whatsapp_phone_number_id, :whatsapp_business_account_id, with: ->(id) { id.strip.presence }
+  normalizes :whatsapp_phone_number_id, :whatsapp_business_account_id, with: ->(id) { id.to_s.strip.presence }
 
   scope :active, -> { where(active: true) }
 

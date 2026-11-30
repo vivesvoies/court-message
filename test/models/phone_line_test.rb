@@ -194,6 +194,7 @@ class PhoneLineTest < ActiveSupport::TestCase
     assert_equal(line, PhoneLine.for_whatsapp("106540352242922"))
     assert_nil(PhoneLine.for_whatsapp("999"))
     assert_nil(PhoneLine.for_whatsapp(nil), "a line without WhatsApp is not the line of a webhook without an id")
+    assert_equal(line, PhoneLine.for_whatsapp(106540352242922), "an id parsed as a number still finds its line")
   end
 
   test "two lines cannot share a WhatsApp number id" do

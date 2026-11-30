@@ -65,7 +65,7 @@ class WhatsappRecipient < ApplicationRecord
   validates :opt_in_source, inclusion: { in: OPT_IN_SOURCES }, allow_nil: true
   validates :opt_in_source, presence: true, if: :opted_in_at?
   validates :opted_in_by, presence: true, if: -> { opt_in_source == "desk" && opted_in_at_changed? }
-  normalizes :bsuid, with: ->(bsuid) { bsuid.strip.presence }
+  normalizes :bsuid, with: ->(bsuid) { bsuid.to_s.strip.presence }
 
   # They agreed, did not ask to stop, and the agreement has not lapsed.
   def opted_in?(now = Time.current)
