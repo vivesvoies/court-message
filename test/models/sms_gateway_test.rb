@@ -88,6 +88,19 @@ class SmsGatewayTest < ActiveSupport::TestCase
     assert_equal(1, other_gateway.claim_messages!.count)
   end
 
+  # The line is shared with WhatsApp: a WhatsApp message claimed here would
+  # be sent a second time, by SMS, by the Pi.
+  test "claim_messages! never claims a WhatsApp message" do
+    gateway = create(:sms_gateway)
+    line = create(:gateway_phone_line, sms_gateway: gateway)
+    conversation = create(:conversation)
+    whatsapp = create(:outbound_message, conversation:, phone_line: line, outbound_uuid: SecureRandom.uuid, channel: :whatsapp)
+    sms = create(:outbound_message, conversation:, phone_line: line, outbound_uuid: SecureRandom.uuid)
+
+    assert_equal([ sms ], gateway.claim_messages!.to_a)
+    assert_nil(whatsapp.reload.claimed_at)
+  end
+
   test "claim_messages! re-claims stale claims" do
     gateway = create(:sms_gateway)
     line = create(:gateway_phone_line, sms_gateway: gateway)
