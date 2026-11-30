@@ -61,15 +61,27 @@ module WhatsappReminderExpiry
 
       message = attempt.message
       if message.event_at && message.event_at - LAST_FALLBACK_BEFORE <= now
-        next WhatsappFallback.give_up!(message, attempt:, reason: :too_late)
+        outcome = WhatsappFallback.give_up!(message, attempt:, reason: :too_late)
+        settle_lost_answer(attempt) if outcome
+        next outcome
       end
 
-      recipient = message.conversation.contact.whatsapp_recipient
+      recipient = WhatsappRecipient.for_contact(message.conversation.contact, message.phone_line)
       recipient&.lock!
       outcome = WhatsappFallback.take_over!(message, attempt:, reason: :expired)
-      mark_unreachable(recipient, attempt, now) if outcome && recipient
+      if outcome
+        mark_unreachable(recipient, attempt, now) if recipient
+        settle_lost_answer(attempt)
+      end
       outcome
     end
+  end
+
+  # A send whose answer was lost is settled here, as an agent's
+  # « Réessayer » settles it: nothing waits on it any more, and a late
+  # webhook still lands on it.
+  def self.settle_lost_answer(attempt)
+    attempt.update!(status: "abandoned") if attempt.pending?
   end
 
   # Unless the person wrote, or a send reached them, since this one left.
@@ -79,5 +91,5 @@ module WhatsappReminderExpiry
 
     recipient.update!(unreachable_at: now)
   end
-  private_class_method :due, :settle, :mark_unreachable
+  private_class_method :due, :settle, :settle_lost_answer, :mark_unreachable
 end

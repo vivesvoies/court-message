@@ -38,6 +38,15 @@ class WhatsappReminderExpiryTest < ActiveSupport::TestCase
     assert_equal 1, Message.where(id: @message.id, channel: "sms").count
   end
 
+  test "a contact known to the line by its number only is marked unreachable too" do
+    @contact.update_columns(whatsapp_recipient_id: nil)
+    travel_to Time.zone.local(2026, 12, 1, 10, 30)
+
+    run_cron
+
+    assert @recipient.reload.unreachable?
+  end
+
   test "two runs at once take it over once" do
     travel_to Time.zone.local(2026, 12, 1, 10, 30)
     stale = Message.find(@message.id)
@@ -93,6 +102,9 @@ class WhatsappReminderExpiryTest < ActiveSupport::TestCase
     assert @conversation.reload.unread?
     assert_not @message.retryable?, "no « Réessayer »: the appointment is too close for anything to go"
     assert ApplicationController.helpers.message_status_warning?(@message)
+
+    receive_whatsapp(:status_failed, wamid: @attempt.provider_message_id, code: 131_049)
+    assert @message.reload.reminder_overtaken?, "a late failure does not offer « Réessayer » after all"
   end
 
   test "a send whose answer was lost is handed to SMS too, never sent on WhatsApp again" do
@@ -102,6 +114,8 @@ class WhatsappReminderExpiryTest < ActiveSupport::TestCase
 
     assert_equal({ sms: 2 }, run_cron)
     assert message.reload.sms_channel?
+    assert_equal "abandoned", message.attempts.sole.status, "settled: the lost-answer check stops ringing"
+    assert_empty SmsGatewayHealthService.new.issues.map(&:to_s).grep(/without Meta's answer/)
   end
 
   test "an attempt an agent abandoned (its answer lost, sent again) is not the clock's: the new one is" do

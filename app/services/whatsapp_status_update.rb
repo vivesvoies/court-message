@@ -148,6 +148,8 @@ class WhatsappStatusUpdate
     kind = WhatsappProvider::MetaErrors.kind(error_code)
     WhatsappProvider::MetaErrors.report(message, attempt, kind)
     return if WhatsappFallback.take_over!(message, attempt:, reason: kind)
+    # « Rappel non remis avant le rendez-vous » stays: nothing is to be sent again.
+    return if message.reminder_overtaken?
 
     # Already delivered, or moved on: the rank rule decides, as before.
     status = UNREACHABLE_CODES.include?(error_code) ? "undeliverable" : "failed"
