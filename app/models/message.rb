@@ -151,7 +151,8 @@ class Message < ApplicationRecord
       next false unless save
 
       # The network's verdict on an SMS tells whether SMS reach this person.
-      conversation.contact.recheck_sms_refusal! if Contact::SMS_VERDICT_STATUSES.include?(new_status)
+      # (The recount filters SMS itself; this only spares a WhatsApp report the contact's lock.)
+      conversation.contact.recheck_sms_refusal! if sms_channel? && Contact::SMS_VERDICT_STATUSES.include?(new_status)
       true
     end
   end
