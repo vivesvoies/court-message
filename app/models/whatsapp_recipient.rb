@@ -67,6 +67,57 @@ class WhatsappRecipient < ApplicationRecord
   validates :opted_in_by, presence: true, if: -> { opt_in_source == "desk" && opted_in_at_changed? }
   normalizes :bsuid, with: ->(bsuid) { bsuid.to_s.strip.presence }
 
+  # The person a WhatsApp message comes from, row-locked until the end of
+  # the transaction: found by BSUID, then by phone, else created. Webhooks
+  # for the same person are thus handled one at a time, and two webhooks for
+  # a new person create one row (the insert does nothing on conflict, the
+  # lookup that follows finds the winner's row).
+  #
+  # A phone found under another BSUID is a new WhatsApp account on that
+  # number (a number given to someone else) or a regenerated BSUID: the old
+  # row's agreement must not pass to a stranger, so the BSUID gets its own
+  # row, without the number, and the case is logged for a human to check.
+  def self.lock_for_inbound!(phone_line:, bsuid:, phone:)
+    bsuid = bsuid.to_s.strip.presence
+    phone = PhonyRails.normalize_number(phone.to_s).presence if phone.present?
+    raise ArgumentError, "a WhatsApp sender needs a BSUID or a phone" if bsuid.nil? && phone.nil?
+
+    2.times do
+      recipient = (bsuid && lock.find_by(phone_line:, bsuid:)) || (phone && lock.find_by(phone_line:, phone:))
+      return recipient.adopt_identity!(bsuid:, phone:) if recipient
+
+      insert({ phone_line_id: phone_line.id, bsuid:, phone: })
+    end
+    raise ActiveRecord::RecordNotFound, "WhatsApp recipient neither found nor inserted"
+  end
+
+  # Fills in the identifier this row was missing, when no other row holds it.
+  def adopt_identity!(bsuid:, phone:)
+    if bsuid && self.bsuid != bsuid
+      return adopt_new_bsuid!(bsuid) if self.bsuid.present?
+
+      self.bsuid = bsuid
+    end
+    self.phone = phone if phone && self.phone.nil? && !self.class.exists?(phone_line_id:, phone:)
+    save! if changed?
+    self
+  end
+
+  # A message from the person, sent at `at` (Meta's timestamp): it opens
+  # the 24-hour window and is their agreement to hear from us on WhatsApp
+  # when they had not given it. Only moves forward: a late retry of an old
+  # message neither shortens the window, nor renames them, nor clears a
+  # failure recorded since. Call on a locked row (lock_for_inbound!).
+  def record_inbound!(at:, profile_name: nil)
+    newest = last_inbound_at.nil? || at >= last_inbound_at
+    self.last_inbound_at = at if newest
+    self.profile_name = profile_name if newest && profile_name.present?
+    self.attributes = { opted_in_at: at, opt_in_source: "message" } if opted_in_at.nil?
+    self.unreachable_at = nil if unreachable_at && unreachable_at < at
+    save! if changed?
+    self
+  end
+
   # They agreed, did not ask to stop, and the agreement has not lapsed.
   def opted_in?(now = Time.current)
     return false if opted_in_at.nil? || stopped_at.present?
@@ -87,6 +138,14 @@ class WhatsappRecipient < ApplicationRecord
   end
 
   private
+
+  def adopt_new_bsuid!(bsuid)
+    Rails.logger.warn("WhatsApp recipient #{id}: their number now writes under another BSUID")
+    Sentry.capture_message("WhatsApp number seen under a new BSUID", level: :warning,
+      fingerprint: [ "whatsapp-number-new-bsuid" ], extra: { whatsapp_recipient_id: id })
+    self.class.insert({ phone_line_id:, bsuid:, phone: nil })
+    self.class.lock.find_by!(phone_line_id:, bsuid:)
+  end
 
   def identified
     errors.add(:base, :blank) if bsuid.blank? && phone.blank?
