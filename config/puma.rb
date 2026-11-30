@@ -41,3 +41,12 @@ preload_app!
 
 # Allow puma to be restarted by `bin/rails restart` command.
 plugin :tmp_restart
+
+# Runs Solid Queue's worker and dispatcher as threads of this process (no
+# extra container, no extra process): wherever jobs go to Solid Queue
+# (production, staging), unless SOLID_QUEUE_IN_PUMA=0. Anything a job
+# misses (a restart, a crash) is caught by the cron sweeps.
+if ENV.fetch("SOLID_QUEUE_IN_PUMA") { %w[production staging].include?(ENV["RAILS_ENV"]) ? "1" : "0" } == "1"
+  plugin :solid_queue
+  solid_queue_mode :async
+end

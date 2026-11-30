@@ -29,6 +29,9 @@ gem "lograge" # One-line-per-event format logs
 gem "phony_rails"
 gem "rails-i18n"
 
+# Background jobs (WhatsApp media fetch), in Postgres, run inside Puma.
+gem "solid_queue", "~> 1.7"
+
 gem "jwt"
 gem "vonage", "~> 7.28"
 

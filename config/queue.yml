@@ -1,0 +1,27 @@
+# Solid Queue, run inside Puma in threads (config/puma.rb): one worker with
+# two threads, enough for Turbo broadcasts and the WhatsApp media fetch.
+# Each thread holds a database connection while it works (config/database.yml
+# leaves room for them).
+default: &default
+  dispatchers:
+    - polling_interval: 1
+      batch_size: 500
+  workers:
+    - queues: "*"
+      threads: 2
+      processes: 1
+      # Turbo broadcasts go through the queue: a short wait keeps the
+      # thread's updates instant.
+      polling_interval: 0.2
+
+development:
+  <<: *default
+
+test:
+  <<: *default
+
+staging:
+  <<: *default
+
+production:
+  <<: *default

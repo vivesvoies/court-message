@@ -59,9 +59,11 @@ Rails.application.configure do
 
   config.cache_store = :redis_cache_store, { url: ENV["REDIS_URL"] }
 
-  # Use a real queuing backend for Active Job (and separate queues per environment).
-  # config.active_job.queue_adapter     = :resque
-  # config.active_job.queue_name_prefix = "court_message_production"
+  # Jobs (the WhatsApp media fetch, Turbo broadcasts) wait in Postgres,
+  # in the app's own database, and run inside Puma (config/puma.rb).
+  config.active_job.queue_adapter = :solid_queue
+  # A finished job's row is deleted at once: nothing to clean up.
+  config.solid_queue.preserve_finished_jobs = false
 
   config.action_mailer.perform_caching = false
 
