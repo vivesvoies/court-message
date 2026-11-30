@@ -35,6 +35,20 @@ class WeeklyDeliveryReportTest < ActiveSupport::TestCase
     assert_equal 1, line.received
   end
 
+  # The line also carries WhatsApp, which gets its own section: counted here,
+  # a WhatsApp failure would read as an SMS refused by the network.
+  test "counts SMS only" do
+    sent(:delivered)
+    sent(:undeliverable, channel: :whatsapp)
+    create(:inbound_message, conversation: @conversation, phone_line: @line, created_at: 1.day.ago, channel: :whatsapp)
+
+    line = WeeklyDeliveryReport.new(to: @now).lines.find { |report| report.phone_line == @line }
+
+    assert_equal 1, line.sent
+    assert_equal 0, line.refused
+    assert_equal 0, line.received
+  end
+
   test "leaves inactive lines out" do
     @line.update!(active: false)
 
