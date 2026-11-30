@@ -1,21 +1,30 @@
 require "test_helper"
 
 class ProviderTest < ActiveSupport::TestCase
-  test "gateway lines go through our SIM gateways" do
-    assert_instance_of(SmsGatewayProvider, Provider.for(create(:gateway_phone_line)))
+  test "SMS on gateway lines go through our SIM gateways" do
+    assert_instance_of(SmsGatewayProvider, Provider.for(sms(create(:gateway_phone_line))))
   end
 
-  test "other lines, and messages without a line, go through Vonage" do
+  test "SMS on other lines, and without a line, go through Vonage" do
     with_fake_sms_provider(false) do
-      assert_instance_of(VonageProvider, Provider.for(create(:phone_line)))
-      assert_instance_of(VonageProvider, Provider.for(nil))
+      assert_instance_of(VonageProvider, Provider.for(sms(create(:phone_line))))
+      assert_instance_of(VonageProvider, Provider.for(sms(nil)))
     end
   end
 
   test "no SMS leaves where the fake provider is configured" do
     assert(Rails.configuration.x.fake_sms_provider, "the test environment must never reach Vonage")
-    assert_instance_of(FakeProvider, Provider.for(create(:phone_line)))
-    assert_instance_of(SmsGatewayProvider, Provider.for(create(:gateway_phone_line)), "gateways only queue, they stay real")
+    assert_instance_of(FakeProvider, Provider.for(sms(create(:phone_line))))
+    assert_instance_of(SmsGatewayProvider, Provider.for(sms(create(:gateway_phone_line))), "gateways only queue, they stay real")
+  end
+
+  # Until a WhatsApp provider exists, a WhatsApp message on a gateway line
+  # must not be handed to the gateway, which would send it as an SMS.
+  test "a WhatsApp message gets no SMS provider" do
+    message = build(:outbound_message, phone_line: create(:gateway_phone_line), channel: :whatsapp)
+
+    assert_raises(ArgumentError) { Provider.for(message) }
+    assert_raises(ArgumentError) { OutboundMessagesService.new(message) }
   end
 
   test "every provider fulfils the contract" do
@@ -35,6 +44,10 @@ class ProviderTest < ActiveSupport::TestCase
   end
 
   private
+
+  def sms(phone_line)
+    build(:outbound_message, phone_line:)
+  end
 
   def with_fake_sms_provider(value)
     previous = Rails.configuration.x.fake_sms_provider

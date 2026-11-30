@@ -12,7 +12,7 @@ class OutboundMessagesService
     # requests, rake tasks (fallback re-routing) and the console.
     @message.phone_line ||= PhoneLine.route_for(@message.conversation&.team)
 
-    @provider = provider || Provider.for(@message.phone_line)
+    @provider = provider || Provider.for(@message)
   end
 
   # The attempt is saved before the provider is called: if the app dies
