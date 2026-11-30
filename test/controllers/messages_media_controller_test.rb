@@ -14,10 +14,11 @@ class MessagesMediaControllerTest < ActionDispatch::IntegrationTest
 
   def file(name, type = "application/octet-stream") = Rack::Test::UploadedFile.new(media_fixture(name), type)
 
-  def send_file(upload, content: "", client: FakeClient.new, **params)
+  def send_file(upload, content: "", client: FakeClient.new, client_token: nil, **params)
     @client = client
     WhatsappClient.stub(:new, client) do
-      post messages_url, params: { message: { conversation_id: @conversation.id, content:, media: upload }, **params }, as: :turbo_stream
+      post messages_url, params: { message: { conversation_id: @conversation.id, content:, media: upload, client_token: }.compact, **params },
+        as: :turbo_stream
     end
     Message.where(conversation: @conversation).order(:id).last
   end
@@ -139,5 +140,23 @@ class MessagesMediaControllerTest < ActionDispatch::IntegrationTest
     get new_message_url(conversation_id: @conversation.id)
     assert_select "label.MessageForm__attach-btn[hidden]"
     assert_select "button.MessageForm__attach-btn[disabled]:not([hidden])[title*=?]", "seulement sur WhatsApp"
+  end
+
+  test "a form sent again with the same file sends it once" do
+    token = SecureRandom.uuid
+    first = send_file(file("photo.jpg"), client_token: token)
+    assert_no_difference("Message.count") { send_file(file("photo.jpg"), client_token: token) }
+
+    assert_response :success
+    assert_empty @client.uploads, "the second request sent nothing"
+    assert first.reload.submitted_status?
+
+    assert_difference("Message.count") { send_file(file("photo.jpg"), client_token: SecureRandom.uuid) }
+  end
+
+  test "caps the words sent with a file at Meta's 1,024 characters" do
+    assert_no_difference("Message.count") { send_file(file("photo.jpg"), content: "a" * 1025) }
+
+    assert_match "Texte trop long", flash[:notice]
   end
 end

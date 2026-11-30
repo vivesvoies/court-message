@@ -10,7 +10,7 @@ import { count } from "sms-length";
 // joined only while it says WhatsApp.
 export default class extends Controller {
   static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway",
-    "file", "attach", "attachOff", "fileChosen", "fileName"];
+    "file", "attach", "attachOff", "fileChosen", "fileName", "token"];
 
   disconnect() {
     clearTimeout(this.switchTimer)
@@ -67,6 +67,7 @@ export default class extends Controller {
     if (event.detail.success) {
       this.element.reset();
       this.fileChosen();
+      this.renewToken();
     }
     this.input();
   }
@@ -82,10 +83,22 @@ export default class extends Controller {
 
   // Shows which file goes with the message, and lets the agent take it off.
   fileChosen() {
+    // A new file is a new message: never mistaken for the last one sent.
+    this.renewToken()
     if (!this.hasFileChosenTarget) return
     const file = this.hasFile() ? this.fileTarget.files[0] : null
     this.fileChosenTarget.hidden = !file
     this.fileNameTarget.textContent = file ? file.name : ""
+  }
+
+  // The form's token says « this is the same message, sent again ».
+  renewToken() {
+    if (!this.hasTokenTarget) return
+    // randomUUID needs HTTPS (or localhost); the fallback has the same shape.
+    const token = crypto.randomUUID ? crypto.randomUUID() :
+      "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16))
+    this.tokenTarget.value = token
+    this.tokenTarget.defaultValue = token
   }
 
   clearFile() {

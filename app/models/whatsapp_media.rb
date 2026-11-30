@@ -9,6 +9,8 @@ module WhatsappMedia
   MAX_BYTES = 20.megabytes
   # Meta refuses images above 5 MB (its media reference, 2026-11-30).
   MAX_SENT_IMAGE_BYTES = 5.megabytes
+  # Meta's limit on a file's caption, which carries the agent's words.
+  MAX_CAPTION_LENGTH = 1024
 
   # Received: detected type → how it is shown.
   RECEIVED_TYPES = {

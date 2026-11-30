@@ -27,14 +27,14 @@ class MessagesController < ApplicationController
     end
     apply_route(route)
 
-    if @message.save
+    saved = save_once
+    return respond_sent if saved == :already_sent
+
+    if saved
       outbound = OutboundMessagesService.new(@message)
 
       if outbound.submit!
-        respond_to do |format|
-          format.turbo_stream
-          format.html { redirect_to [ @conversation.team, @conversation ] }
-        end
+        respond_sent
       else
         handle_response_with_errors
       end
@@ -120,6 +120,35 @@ class MessagesController < ApplicationController
 
   private
 
+  def respond_sent
+    respond_to do |format|
+      format.turbo_stream { render :create }
+      format.html { redirect_to [ @conversation.team, @conversation ] }
+    end
+  end
+
+  # A file takes long to reach Meta: a request the agent gave up on, then
+  # sent again from the same form (the composer keeps a form that got no
+  # answer), must not send the file twice. The form carries a token, new
+  # for each file chosen and after each send; a message already saved with
+  # it is the one this form sent. Under an advisory lock on the token: two
+  # submissions at once see each other.
+  def save_once
+    token = params.dig(:message, :client_token).to_s
+    return @message.save unless @message.media? && token.match?(/\A[0-9a-f-]{36}\z/)
+
+    Message.transaction do
+      Message.connection.execute(Message.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtext(?))", "message-form-#{token}" ]))
+      if Message.where(conversation: @conversation, sender: Current.user, created_at: 1.hour.ago..)
+          .where("provider_info->>'client_token' = ?", token).exists?
+        next :already_sent
+      end
+
+      @message.provider_info = @message.provider_info.merge("client_token" => token)
+      @message.save
+    end
+  end
+
   def apply_route(route)
     @message.channel = route.channel
     @message.channel_pinned = route.pinned
@@ -143,6 +172,8 @@ class MessagesController < ApplicationController
       @message.errors.add(:base, I18n.t("messages.media_errors.type"))
     elsif upload.size > max
       @message.errors.add(:base, I18n.t("messages.media_errors.too_big", max: helpers.number_to_human_size(max, locale: :fr)))
+    elsif @message.content.to_s.strip.length > WhatsappMedia::MAX_CAPTION_LENGTH
+      @message.errors.add(:base, I18n.t("messages.media_errors.caption_too_long", max: WhatsappMedia::MAX_CAPTION_LENGTH))
     end
     return false if @message.errors.any?
 

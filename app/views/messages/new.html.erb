@@ -14,7 +14,9 @@
     <div class="MessageForm__input-group">
       <div class="MessageForm__field cm-input-group <%= "cm-input-group--error" if @message.errors.any? %>">
         <%= form.text_area :content, class: "cm-input cm-input--line #{"cm-input--error" if @message.errors.any?}", placeholder: t(".placeholder"), data: { message_box_target: "textarea" }, aria_label: t(".placeholder"), title: t(".placeholder") %>
-        <%= form.hidden_field :conversation_id %>  
+        <%= form.hidden_field :conversation_id %>
+        <%# Sent with a file, so a form sent again never sends it twice (MessagesController#save_once). %>
+        <%= form.hidden_field :client_token, value: SecureRandom.uuid, data: { message_box_target: "token" } %>  
       </div>
       <%# A photo or a PDF, on WhatsApp only: the button shows while the
           channel line says WhatsApp. A file chosen before the window closed

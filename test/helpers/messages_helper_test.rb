@@ -141,6 +141,6 @@ class MessagesHelperTest < ActionView::TestCase
 
     assert whatsapp_sms_offer?(text)
     assert_not whatsapp_sms_offer?(photo)
-    assert_equal "WhatsApp n’a pas pu remettre ce fichier, et un fichier ne part pas par SMS.", message_channel_note(photo)
+    assert_equal "WhatsApp n’a pas pu envoyer ce fichier, qui ne part jamais par SMS. Cliquez sur « Réessayer » quand la personne vous aura écrit sur WhatsApp.", message_channel_note(photo)
   end
 end

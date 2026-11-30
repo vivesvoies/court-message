@@ -353,10 +353,11 @@ fr:
     retry: "↺ Réessayer"
     send_by_sms: "Envoyer par SMS"
     media_needs_whatsapp: "Envoi impossible : les photos et PDF ne partent que sur WhatsApp, quand la personne a écrit depuis moins de 24 heures. Ils ne partent jamais par SMS."
-    media_not_by_sms: "WhatsApp n’a pas pu remettre ce fichier, et un fichier ne part pas par SMS."
+    media_not_by_sms: "WhatsApp n’a pas pu envoyer ce fichier, qui ne part jamais par SMS. Cliquez sur « Réessayer » quand la personne vous aura écrit sur WhatsApp."
     media_errors:
       too_big: "Fichier trop lourd : %{max} au plus."
       type: "Fichier non accepté : envoyez une photo (JPEG ou PNG) ou un PDF."
+      caption_too_long: "Texte trop long pour accompagner un fichier : %{max} caractères au plus."
     blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne. Vous pouvez l’envoyer quand même par SMS."
     may_have_gone: "Ce message est peut-être déjà parti."
     may_still_arrive: "Le message WhatsApp pourra encore arriver."

@@ -32,6 +32,8 @@ class WhatsappClient
   READ_TIMEOUT = 10
   # A file of 20 MB on a slow link.
   FILE_TIMEOUT = 60
+  # An upload runs while the agent waits: at most 5 MB for a photo.
+  UPLOAD_TIMEOUT = 20
   # Where Meta serves the files people send (`lookaside.fbsbx.com` today).
   # The token goes to these hosts and to HOST, over HTTPS, and nowhere else.
   MEDIA_HOSTS = [ /\A(?:[a-z0-9-]+\.)*fbsbx\.com\z/, /\A(?:[a-z0-9-]+\.)*fbcdn\.net\z/ ].freeze
@@ -174,7 +176,7 @@ class WhatsappClient
     request["Authorization"] = "Bearer #{@token}"
     request.set_form([ [ "messaging_product", "whatsapp" ], [ "type", content_type ],
                        [ "file", io, { filename:, content_type: } ] ], "multipart/form-data")
-    response = with_connection(HOST, read_timeout: FILE_TIMEOUT) { |http| http.request(request) }
+    response = with_connection(HOST, read_timeout: UPLOAD_TIMEOUT) { |http| http.request(request) }
     body = parse(response.body)
     status = response.code.to_i
     if status.between?(200, 299) && body&.dig("id").present?
