@@ -30,5 +30,8 @@
     <% else %>
       <span class="MessageForm__channel-text MessageForm__channel-text--blocked"><%= t("messages.blocked") %></span>
     <% end %>
+    <% if @route.reason == :reminder_unavailable && !@route.sms? %>
+      <span class="MessageForm__channel-text MessageForm__channel-text--warning"><%= t("messages.reminder.unavailable_blocked") %></span>
+    <% end %>
   <% end %>
 <% end %>

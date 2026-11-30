@@ -75,6 +75,11 @@ class WhatsappProvider
     kind = (kind || default_kind(message)).to_s
     raise ArgumentError, "unknown WhatsApp kind #{kind}" unless MessageAttempt::KINDS.include?(kind)
 
+    # Writing first to a person who never wrote to us: they get their row on
+    # the line now, where WhatsApp's verdict on their number (131026) and
+    # their window will be kept.
+    meet_recipient(message) if PAID_KINDS.include?(kind)
+
     # Built first: a message we can't put into words for Meta fails here,
     # before anything is reserved.
     reference = SecureRandom.uuid
@@ -141,6 +146,20 @@ class WhatsappProvider
     # Another request inserted its pending attempt between our check and
     # our insert: it is the one sending.
     Result.new(outcome: :pending)
+  end
+
+  # One insert that does nothing when the row exists (two sends at once
+  # make one row). The contact points at it unless it points elsewhere.
+  def meet_recipient(message)
+    contact = message.conversation.contact
+    line = message.phone_line
+    return if line.nil? || contact.phone.blank? || WhatsappRecipient.for_contact(contact, line)
+
+    WhatsappRecipient.insert({ phone_line_id: line.id, phone: contact.phone },
+      unique_by: :index_whatsapp_recipients_on_phone_line_id_and_phone)
+    recipient = WhatsappRecipient.find_by!(phone_line: line, phone: contact.phone)
+    Contact.where(id: contact.id, whatsapp_recipient_id: nil).update_all(whatsapp_recipient_id: recipient.id)
+    contact.reload
   end
 
   def recipient_for(message)

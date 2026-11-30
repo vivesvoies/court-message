@@ -233,4 +233,31 @@ class WhatsappRemindersTest < ActiveSupport::TestCase
     assert message.whatsapp_channel?
     assert @conversation.reload.unread?
   end
+
+  test "a person who never wrote to us: the template goes, and their number gets its row on the line" do
+    @contact.update_columns(whatsapp_recipient_id: nil)
+    @recipient.destroy!
+    message = reminder_message(@conversation)
+    assert_equal "template", @route.kind
+
+    result = submit(message, meta_refuses(131_026))
+
+    assert_equal "33639980041", @client.calls.sole[:payload][:to]
+    recipient = WhatsappRecipient.find_by!(phone_line: @line, phone: "+33639980041")
+    assert_equal recipient.id, @contact.reload.whatsapp_recipient_id
+    assert recipient.unreachable?, "no WhatsApp on the number: remembered"
+    assert_equal :sms, result.fallback
+    reminder_message(@conversation)
+    assert @route.sms?
+  end
+
+  test "our SMS don't reach the person and the template is paused: the composer says both" do
+    @contact.update!(sms_refused_at: Time.current)
+    @whatsapp_template.update!(status: "paused")
+
+    reminder_message(@conversation)
+
+    assert @route.blocked?
+    assert_equal :reminder_unavailable, @route.reason
+  end
 end

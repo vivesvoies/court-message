@@ -356,11 +356,12 @@ fr:
       other_date: "Autre date"
       choose: "Choisir…"
       no_places: "Aucun lieu n’est enregistré pour l’équipe : demandez à un administrateur de Court-message d’en ajouter."
-      no_members: "Aucun membre dans l’équipe."
+      no_members: "Aucun membre dans l’équipe : demandez à un administrateur de l’équipe d’en inviter."
       preview_label: "Ce que la personne recevra"
       channel_template: "WhatsApp · modèle « %{title} »"
       channel_sms_count: "SMS · %{count} SMS"
       unavailable: "WhatsApp est momentanément indisponible pour ce modèle : ce rappel partira par SMS."
+      unavailable_blocked: "WhatsApp est momentanément indisponible pour ce modèle."
     status:
       inbound: "Reçu"
       undeliverable: &message_error "Message non distribué"

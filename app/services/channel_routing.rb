@@ -74,7 +74,9 @@ class ChannelRouting
     return reminder if reminder
 
     if contact&.sms_refused?
-      return @sms_anyway ? Decision.new(channel: "sms", pinned: true, reason: :sms_anyway) : Decision.new(channel: nil, reason: :sms_refused)
+      return Decision.new(channel: "sms", pinned: true, reason: :sms_anyway) if @sms_anyway
+
+      return Decision.new(channel: nil, reason: @reminder_unavailable ? :reminder_unavailable : :sms_refused)
     end
 
     Decision.new(channel: "sms", pinned: false, reason: @reminder_unavailable ? :reminder_unavailable : :default)
