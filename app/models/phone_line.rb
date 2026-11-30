@@ -115,7 +115,7 @@ class PhoneLine < ApplicationRecord
 
   # Meta refused a send for a reason that holds for the whole line (token,
   # account, payment): WhatsApp stops on the line, messages go by SMS, until
-  # a super admin clears whatsapp_paused_at in Avo. Returns true only for
+  # a super admin resumes it in Avo (ResumeWhatsapp). Returns true only for
   # the call that paused it, so super admins are told once.
   def pause_whatsapp!(reason, at: Time.current)
     PhoneLine.where(id:, whatsapp_paused_at: nil)
