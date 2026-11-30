@@ -101,9 +101,10 @@ class Message < ApplicationRecord
 
   # Sent messages handed to a provider whose answer was never saved (the app
   # died mid-send): they may have gone out. `before` leaves time for the
-  # answer of a send in progress.
+  # answer of a send in progress. SMS only: a WhatsApp send never has an
+  # outbound_uuid, its attempts say whether it went out.
   scope :unanswered_submissions, ->(before:) {
-    unsent_status.where(outbound_uuid: nil)
+    sms_channel.unsent_status.where(outbound_uuid: nil)
       .where("provider_info->'submission'->>'at' < ?", before.utc.iso8601)
   }
 

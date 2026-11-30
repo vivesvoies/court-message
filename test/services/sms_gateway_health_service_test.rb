@@ -241,3 +241,55 @@ class SmsGatewayHealthServiceTest < ActiveSupport::TestCase
            provider_info: code ? { "delivery_report" => { "code" => code } } : nil)
   end
 end
+
+# The line is shared with WhatsApp, which has its own checks: a WhatsApp
+# message counted here would raise false SMS alarms and hide real ones.
+class SmsGatewayHealthServiceIgnoresWhatsappTest < ActiveSupport::TestCase
+  def setup
+    @gateway = create(:sms_gateway, last_seen_at: Time.current)
+    @line = create(:gateway_phone_line, sms_gateway: @gateway, modem_ok: true, last_modem_check_at: Time.current)
+    @conversation = create(:conversation)
+  end
+
+  def test_in_the_unclaimed_queue
+    whatsapp_message(outbound_uuid: SecureRandom.uuid, created_at: 20.minutes.ago)
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_in_stale_claims
+    whatsapp_message(outbound_uuid: SecureRandom.uuid, claimed_at: 30.minutes.ago)
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_in_failure_streaks
+    3.times { whatsapp_message(outbound_uuid: SecureRandom.uuid, claimed_at: 5.minutes.ago, status: :failed) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_in_refusals_by_the_network
+    3.times { whatsapp_message(status: :undeliverable, updated_at: 5.minutes.ago) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_in_missing_status_reports
+    3.times { whatsapp_message(status: :submitted, claimed_at: 7.hours.ago, updated_at: 7.hours.ago) }
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  def test_in_unanswered_submissions
+    whatsapp_message(status: :unsent, provider_info: { "submission" => { "at" => 20.minutes.ago.utc.iso8601 } })
+
+    assert_empty(SmsGatewayHealthService.new.issues)
+  end
+
+  private
+
+  def whatsapp_message(**attributes)
+    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp, **attributes)
+  end
+end
