@@ -18,6 +18,14 @@
 #    same transaction what follows a refusal (MetaErrors): SMS takes over,
 #    or « Message non distribué » with « Réessayer ».
 #
+# A reminder that opens the conversation goes as its Meta template
+# (`template`, paid): it also meets the template's own walls (approved and
+# utility, enough time left before the appointment, read when it leaves),
+# its attempt keeps when it stops being worth delivering (`expires_at`,
+# WhatsappReminderExpiry), and any refusal hands it to SMS at once: a
+# reminder can't wait for an agent's « Réessayer ». Inside the window it
+# goes free, with its reply buttons (`interactive`).
+#
 # What can go wrong, and what then:
 # - two clicks, two agents, a job run again: the second finds the pending
 #   attempt (or hits the unique index) and sends nothing;
@@ -64,8 +72,13 @@ class WhatsappProvider
   end
 
   def submit(message, kind: nil)
-    kind = (kind || (message.media? ? "media" : "text")).to_s
+    kind = (kind || default_kind(message)).to_s
     raise ArgumentError, "unknown WhatsApp kind #{kind}" unless MessageAttempt::KINDS.include?(kind)
+
+    # Writing first to a person who never wrote to us: they get their row on
+    # the line now, where WhatsApp's verdict on their number (131026) and
+    # their window will be kept.
+    meet_recipient(message) if PAID_KINDS.include?(kind)
 
     # Built first: a message we can't put into words for Meta fails here,
     # before anything is reserved.
@@ -117,7 +130,10 @@ class WhatsappProvider
       next if walled
 
       price = WhatsappSpend::PAID_SEND_CENTS if PAID_KINDS.include?(kind)
-      attempt = message.attempts.create!(channel: "whatsapp", kind:, reference:, status: "pending", price_cents: price)
+      # A reminder's time-to-live, from its appointment, counted from now:
+      # the cron hands it to SMS if WhatsApp has not delivered it by then.
+      expires_at = Time.current + ChannelRouting.reminder_ttl(message.event_at) if kind == "template" && message.event_at
+      attempt = message.attempts.create!(channel: "whatsapp", kind:, reference:, status: "pending", price_cents: price, expires_at:)
       # The message's clock (« Envoi en cours… », the lost-answer flag)
       # starts with this attempt, and its current WhatsApp id is this one's.
       message.update!(provider_message_id: nil, provider_info: (message.provider_info || {}).merge(
@@ -130,6 +146,20 @@ class WhatsappProvider
     # Another request inserted its pending attempt between our check and
     # our insert: it is the one sending.
     Result.new(outcome: :pending)
+  end
+
+  # One insert that does nothing when the row exists (two sends at once
+  # make one row). The contact points at it unless it points elsewhere.
+  def meet_recipient(message)
+    contact = message.conversation.contact
+    line = message.phone_line
+    return if line.nil? || contact.phone.blank? || WhatsappRecipient.for_contact(contact, line)
+
+    WhatsappRecipient.insert({ phone_line_id: line.id, phone: contact.phone },
+      unique_by: :index_whatsapp_recipients_on_phone_line_id_and_phone)
+    recipient = WhatsappRecipient.find_by!(phone_line: line, phone: contact.phone)
+    Contact.where(id: contact.id, whatsapp_recipient_id: nil).update_all(whatsapp_recipient_id: recipient.id)
+    contact.reload
   end
 
   def recipient_for(message)
@@ -148,11 +178,34 @@ class WhatsappProvider
       # conversation and contact are loaded afresh.
       return :sms_preferred unless message.conversation.contact.channel == "whatsapp"
       return :paid_sends_off if WhatsappSpend.paid_sends_off?
+      return :template_unusable if kind == "template" && !message.whatsapp_template&.usable?
+      return :too_late if kind == "template" && !time_left?(message)
       return :person_cap if paid_sends_today(recipient) >= PAID_SENDS_PER_PERSON_PER_DAY
     else
       return :window_closed unless recipient.window_open?
     end
     nil
+  end
+
+  # A reminder that leaves now still has time to be delivered before its
+  # appointment (ChannelRouting.reminder_ttl), read when it actually
+  # leaves: a « Réessayer » an hour later counts from then.
+  def time_left?(message)
+    return true unless message.event_at
+
+    ChannelRouting.reminder_time_left?(ChannelRouting.reminder_ttl(message.event_at),
+      sms_refused: message.conversation.contact.sms_refused?)
+  end
+
+  # What a message goes as when the caller does not say: its file, its
+  # template (a reminder that opens the conversation), its reply buttons (a
+  # reminder inside the window), or its words.
+  def default_kind(message)
+    if message.media? then "media"
+    elsif message.whatsapp_template_id then "template"
+    elsif message.team_template&.reply_buttons.present? then "interactive"
+    else "text"
+    end
   end
 
   # Paid sends to the person (any team, this line) in the last 24 hours.
@@ -173,6 +226,7 @@ class WhatsappProvider
     case kind
     when "text" then base.merge(type: "text", text: { body: message.content, preview_url: false })
     when "template" then base.merge(type: "template", template: template(message))
+    when "interactive" then base.merge(type: "interactive", interactive: interactive(message))
     when "media" then base.merge(media_payload(message))
     else raise NotImplementedError, "WhatsApp #{kind} messages are not sent yet"
     end
@@ -206,12 +260,24 @@ class WhatsappProvider
   end
 
   # The Meta template a reminder goes with, its fields as named
-  # parameters. (The reminders themselves come in their own pull request.)
+  # parameters, in the words the bubble shows. Its quick replies need no
+  # parameter: a tap comes back with the button's words, which the modèle
+  # turns into its id. The time-to-live is set on the template at Meta,
+  # not per message: our own clock (the attempt's expires_at) decides when
+  # SMS takes over.
   def template(message)
     template = message.whatsapp_template || raise(ArgumentError, "message #{message.id} has no WhatsApp template")
     parameters = (message.fields || {}).map { |name, value| { type: "text", parameter_name: name.to_s, text: value.to_s } }
     { name: template.name, language: { code: template.language },
       components: parameters.any? ? [ { type: "body", parameters: } ] : nil }.compact
+  end
+
+  # A reminder inside the window: the same words, free, with the modèle's
+  # reply buttons (a call button can't be one: the template keeps it).
+  def interactive(message)
+    buttons = message.team_template&.reply_buttons.presence || raise(ArgumentError, "message #{message.id} has no reply buttons")
+    { type: "button", body: { text: message.content },
+      action: { buttons: buttons.first(TeamTemplate::REPLY_BUTTONS_MAX).map { |button| { type: "reply", reply: { id: button["id"], title: button["title"] } } } } }
   end
 
   # Step 3.
@@ -268,6 +334,7 @@ class WhatsappProvider
     else MetaErrors.kind(answer.error_code)
     end
     MetaErrors.report(message, attempt, kind)
+    WhatsappTemplateStatus.refused!(message.whatsapp_template, attempt.error_code) if kind == :template && attempt.kind == "template"
     case kind
     when :person
       mark_unreachable(message)
@@ -275,6 +342,10 @@ class WhatsappProvider
     when :window, :template, :account
       fall_back(message, attempt, :refused, kind)
     else
+      # A reminder opening the conversation can't wait for an agent's
+      # « Réessayer »: SMS takes over at once.
+      return fall_back(message, attempt, :refused, kind) if attempt.kind == "template"
+
       # Temporary, unknown, or never reached Meta: « Réessayer ».
       message.lock!("FOR NO KEY UPDATE")
       report = { "error" => { "code" => answer.error_code, "title" => WhatsappClient.scrubbed(answer.error_title) }.compact }

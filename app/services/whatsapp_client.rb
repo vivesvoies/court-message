@@ -192,6 +192,41 @@ class WhatsappClient
     Answer.new(outcome: :not_sent, error_title: "media upload: #{e.class.name}")
   end
 
+  # What Meta holds for a WhatsApp Business account's templates: :ok with
+  # `templates` (name, language, status, category), every page read, or
+  # :error. Reads only: the app never makes nor changes a template.
+  Templates = Struct.new(:outcome, :templates, :error, keyword_init: true) do
+    def ok? = outcome == :ok
+  end
+  TEMPLATE_PAGES_MAX = 20
+
+  def message_templates(business_account_id)
+    return Templates.new(outcome: :error, error: "WHATSAPP_ACCESS_TOKEN is not set") unless @token
+    return Templates.new(outcome: :error, error: "no WhatsApp Business account id") if business_account_id.blank?
+
+    templates = []
+    uri = URI::HTTPS.build(host: HOST, path: "/#{API_VERSION}/#{ERB::Util.url_encode(business_account_id.to_s)}/message_templates",
+      query: URI.encode_www_form(fields: "name,language,status,category", limit: 100))
+    TEMPLATE_PAGES_MAX.times do
+      response = get(uri)
+      body = parse(response.body)
+      status = response.code.to_i
+      unless status.between?(200, 299) && body&.dig("data").is_a?(Array)
+        return Templates.new(outcome: :error, error: "HTTP #{status}#{" code #{body.dig('error', 'code')}" if body&.dig('error', 'code')}")
+      end
+
+      templates.concat(body["data"].select { |template| template.is_a?(Hash) })
+      following = body.dig("paging", "next").presence
+      return Templates.new(outcome: :ok, templates:) unless following
+
+      uri = URI.parse(following)
+      return Templates.new(outcome: :error, error: "unexpected paging host") unless uri.is_a?(URI::HTTPS) && uri.host == HOST
+    end
+    Templates.new(outcome: :error, error: "more than #{TEMPLATE_PAGES_MAX} pages of templates")
+  rescue StandardError => e
+    Templates.new(outcome: :error, error: e.class.name)
+  end
+
   private
 
   def get(uri)

@@ -22,6 +22,49 @@ module MessagesHelper
     [ route, ChannelRouting.new(Message.new(conversation:), now: closes_at + 1.second).decide, closes_at ]
   end
 
+  # GSM 03.38: one character outside it sends the whole text as UCS-2.
+  GSM_BASIC = ("@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡" \
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà").chars.to_set.freeze
+  GSM_EXTENDED = "^{}\\[~]|€".chars.to_set.freeze
+
+  # How many SMS a text takes, as the network bills it (what sms-length
+  # counts in the browser for free text).
+  def sms_count(text)
+    chars = text.to_s.chars
+    if chars.all? { |char| GSM_BASIC.include?(char) || GSM_EXTENDED.include?(char) }
+      length = chars.sum { |char| GSM_EXTENDED.include?(char) ? 2 : 1 }
+      length <= 160 ? 1 : (length / 153.0).ceil
+    else
+      length = text.to_s.encode("UTF-16LE").bytesize / 2
+      length <= 70 ? 1 : (length / 67.0).ceil
+    end
+  end
+
+  # Whether the composer opens on the team's modèles: the WhatsApp window
+  # is closed and we start with this person on WhatsApp, so a reminder is
+  # what can reach them there.
+  def composer_opens_on_modeles?(conversation, route, team_templates)
+    return false if route.whatsapp? || team_templates.none?(&:reminder?)
+
+    ChannelRouting.new(Message.new(conversation:)).starts_on_whatsapp?
+  end
+
+  SHORT_DAYS = %w[dim. lun. mar. mer. jeu. ven. sam.].freeze
+  SHORT_MONTHS = %w[janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.].freeze
+
+  # The dates a reminder's form offers in one click: today, tomorrow, and
+  # the next working days (« mer. 2 déc. »), Sundays left out.
+  def reminder_date_chips(today: Time.zone.today, count: 6)
+    dates = (0..10).map { |offset| today + offset }.reject { |date| date.sunday? && date != today }.first(count)
+    dates.map do |date|
+      label = if date == today then t("messages.reminder.today")
+      elsif date == today + 1 then t("messages.reminder.tomorrow")
+      else "#{SHORT_DAYS[date.wday]} #{date.day} #{SHORT_MONTHS[date.month - 1]}"
+      end
+      [ date, label ]
+    end
+  end
+
   def composer_state(route)
     route.blocked? ? "blocked" : route.channel
   end
@@ -57,6 +100,7 @@ module MessagesHelper
   def message_channel_note(message)
     info = message.provider_info || {}
     return t("messages.media_not_by_sms") if message.retryable? && info.dig("whatsapp_fallback", "no_sms")
+    return t("messages.reminder_too_late") if message.reminder_overtaken?
     return nil unless message.sms_channel? && info["whatsapp_fallback"]
 
     arrived = info["whatsapp_arrived_at"] && Time.zone.parse(info["whatsapp_arrived_at"])
@@ -69,6 +113,6 @@ module MessagesHelper
   # Statuses that call for the agent's attention get a warning icon: not
   # delivered, or not confirmed.
   def message_status_warning?(message)
-    message.retryable? || message.delivery_unconfirmed?
+    message.retryable? || message.reminder_overtaken? || message.delivery_unconfirmed?
   end
 end

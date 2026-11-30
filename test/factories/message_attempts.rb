@@ -8,6 +8,7 @@
 #  channel             :string           not null
 #  error_code          :string
 #  error_details       :jsonb
+#  expires_at          :datetime
 #  kind                :string           not null
 #  price_cents         :decimal(10, 4)
 #  reference           :uuid             not null

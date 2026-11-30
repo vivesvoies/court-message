@@ -1,5 +1,5 @@
 class MessagesController < ApplicationController
-  authorize_resource except: %i[retry send_by_sms]
+  authorize_resource except: %i[retry send_by_sms reminder reminder_preview]
 
   def new
     @message = Message.new
@@ -15,6 +15,7 @@ class MessagesController < ApplicationController
     @message.sender = Current.user
     @conversation = @message.conversation
     return handle_response_with_errors unless take_file(params.dig(:message, :media))
+    return handle_response_with_errors unless take_team_template
 
     # The way it goes is decided now, once, and shown on the bubble. A person
     # our SMS don't reach, outside a WhatsApp window, gets nothing unless the
@@ -118,7 +119,57 @@ class MessagesController < ApplicationController
     end
   end
 
+  # The form of a team's modèle (« Rappel de rendez-vous »), in the
+  # composer: one input per field, and its preview.
+  def reminder
+    load_team_template
+    @last_words = last_words
+  end
+
+  # What the person will receive, word for word, and which way it goes:
+  # rendered here, as it will be sent, so the preview can't drift from it.
+  def reminder_preview
+    load_team_template
+    @filled = @team_template.fill(params.dig(:message, :fields) || {})
+    @message = Message.new(conversation: @conversation, team_template: @team_template, content: @filled.content,
+      fields: @filled.words, event_at: @filled.event_at)
+    @route = ChannelRouting.new(@message).decide
+  end
+
   private
+
+  def load_team_template
+    @conversation = Conversation.find(params[:conversation_id])
+    authorize! :create, Message.new(conversation: @conversation)
+    @team_template = @conversation.team.team_templates.find(params[:team_template_id])
+  end
+
+  # What this contact's last message from the modèle said for the fields
+  # that repeat (conseiller, lieu, activité): reminders are often sent for
+  # a colleague's appointment, so never the agent's own name.
+  def last_words
+    words = @conversation.messages.where(team_template: @team_template).where.not(fields: nil)
+      .reorder(created_at: :desc).pick(:fields) || {}
+    repeatable = @team_template.fields.select { |field| %w[member place text].include?(field["type"]) }.map { |field| field["name"] }
+    words.slice(*repeatable)
+  end
+
+  # A message written from a team's modèle: its text is rendered here
+  # from the fields, never taken from the browser, and the appointment
+  # kept. False, with the errors on the message, when a field is missing
+  # or wrong.
+  def take_team_template
+    id = params.dig(:message, :team_template_id)
+    return true if id.blank?
+
+    @message.team_template = @conversation.team.team_templates.find(id)
+    filled = @message.team_template.fill(params.dig(:message, :fields) || {})
+    filled.errors.each { |error| @message.errors.add(:base, error) }
+    return false unless filled.valid?
+
+    @message.assign_attributes(content: filled.content, fields: filled.words, event_at: filled.event_at)
+    true
+  end
 
   def respond_sent
     respond_to do |format|
@@ -135,7 +186,8 @@ class MessagesController < ApplicationController
   # submissions at once see each other.
   def save_once
     token = params.dig(:message, :client_token).to_s
-    return @message.save unless @message.media? && token.match?(/\A[0-9a-f-]{36}\z/)
+    # A reminder too: a paid template, and words the person reads twice.
+    return @message.save unless (@message.media? || @message.team_template_id) && token.match?(/\A[0-9a-f-]{36}\z/)
 
     Message.transaction do
       Message.connection.execute(Message.sanitize_sql([ "SELECT pg_advisory_xact_lock(hashtext(?))", "message-form-#{token}" ]))
@@ -144,7 +196,7 @@ class MessagesController < ApplicationController
         next :already_sent
       end
 
-      @message.provider_info = @message.provider_info.merge("client_token" => token)
+      @message.provider_info = (@message.provider_info || {}).merge("client_token" => token)
       @message.save
     end
   end
@@ -153,6 +205,9 @@ class MessagesController < ApplicationController
     @message.channel = route.channel
     @message.channel_pinned = route.pinned
     @message.phone_line = route.phone_line if route.whatsapp?
+    # A reminder opening the conversation goes with its Meta template;
+    # inside the window, or by SMS, without.
+    @message.whatsapp_template = route.whatsapp_template unless route.reason == :pinned
   end
 
   # The photo or PDF joined to the message, if any: read from its bytes,

@@ -98,7 +98,18 @@ class WhatsappStatusUpdate
       attempt.attributes = { error_code:, error_details: errors } if @status == "failed"
     end
     attempt.save! if attempt.changed?
+    stop_reclassified_template(attempt)
     moved
+  end
+
+  # A template Meta billed as anything but utility stops at its first
+  # message: reminders go by SMS until a super admin sorts it out.
+  def stop_reclassified_template(attempt)
+    category = attempt.billing_category.to_s.downcase
+    return unless attempt.kind == "template" && WhatsappTemplateStatus::CATEGORIES[category].present?
+    return if WhatsappTemplateStatus::CATEGORIES[category] == "utility"
+
+    WhatsappTemplateStatus.apply!(attempt.message.whatsapp_template, category:, source: :billing)
   end
 
   def apply_to_recipient(message)
@@ -137,6 +148,8 @@ class WhatsappStatusUpdate
     kind = WhatsappProvider::MetaErrors.kind(error_code)
     WhatsappProvider::MetaErrors.report(message, attempt, kind)
     return if WhatsappFallback.take_over!(message, attempt:, reason: kind)
+    # « Rappel non remis avant le rendez-vous » stays: nothing is to be sent again.
+    return if message.reminder_overtaken?
 
     # Already delivered, or moved on: the rank rule decides, as before.
     status = UNREACHABLE_CODES.include?(error_code) ? "undeliverable" : "failed"

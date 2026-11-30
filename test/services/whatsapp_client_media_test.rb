@@ -125,4 +125,25 @@ class WhatsappClientMediaTest < ActiveSupport::TestCase
 
     assert answer.not_sent?
   end
+
+  test "reads an account's templates, every page, and follows no page off Meta's host" do
+    pages = [
+      { data: [ { name: "rappel_rdv", language: "fr", status: "APPROVED", category: "UTILITY" } ],
+        paging: { next: "https://graph.facebook.com/v23.0/102290129340398/message_templates?after=x" } },
+      { data: [ { name: "rappel_atelier", language: "fr", status: "PAUSED", category: "UTILITY" } ] }
+    ]
+    http = FakeHttp.new { http_response(Net::HTTPOK, "200", pages.shift.to_json) }
+
+    answer = with_http(http) { WhatsappClient.new(token: "secret-token").message_templates("102290129340398") }
+
+    assert answer.ok?
+    assert_equal %w[rappel_rdv rappel_atelier], answer.templates.map { |template| template["name"] }
+    assert_equal "/v23.0/102290129340398/message_templates?fields=name%2Clanguage%2Cstatus%2Ccategory&limit=100", http.requests.first.path
+    assert_equal "Bearer secret-token", http.requests.first["Authorization"]
+
+    elsewhere = FakeHttp.new { http_response(Net::HTTPOK, "200", { data: [], paging: { next: "https://evil.example/next" } }.to_json) }
+    assert_equal "unexpected paging host", with_http(elsewhere) { WhatsappClient.new(token: "t").message_templates("1") }.error
+    down = FakeHttp.new { http_response(Net::HTTPInternalServerError, "500", "") }
+    assert_not with_http(down) { WhatsappClient.new(token: "t").message_templates("1") }.ok?
+  end
 end

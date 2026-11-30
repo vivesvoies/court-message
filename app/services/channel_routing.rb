@@ -5,26 +5,58 @@
 # 1. A channel pinned on the message (the agent chose « Envoyer quand
 #    même », or SMS took over a WhatsApp send) → that channel.
 # 2. The person wrote to us on WhatsApp less than 24 hours ago → WhatsApp,
-#    free text: we answer where they wrote, whatever their « Canal
-#    privilégié ».
-#    Outside the window, only a person we start with on WhatsApp
+#    free: we answer where they wrote, whatever their « Canal
+#    privilégié ». A reminder goes as a free message with its reply
+#    buttons (`interactive`).
+# 3. A reminder, and we start with the person on WhatsApp
 #    (`starts_on_whatsapp?`: their channel, or their team's, is WhatsApp,
-#    and WhatsApp has not found their number without it) will get a
-#    WhatsApp template: the reminders, then the knock. Until those come,
-#    free text outside the window goes as in 3.
-# 3. Otherwise → SMS, unless our SMS are known not to reach the person
+#    and WhatsApp has not found their number without it) → the modèle's
+#    WhatsApp template, if Meta lets us use it (approved, utility), paid
+#    sends are on and the month's budget is not spent, and the appointment
+#    leaves time for WhatsApp to deliver (`reminder_ttl`, 10 minutes at
+#    least; a person our SMS don't reach gets WhatsApp with whatever time
+#    is left). WhatsappProvider checks the walls again when it sends (the
+#    budget, 3 paid sends per person in 24 hours, the time left): a wall
+#    then hands the message to SMS at once.
+#    Free text outside the window goes as in 4 (the knock comes later).
+# 4. Otherwise → SMS, unless our SMS are known not to reach the person
 #    (Contact#sms_refused?): then nothing goes by default, and the agent
-#    may still send it by SMS (`sms_anyway`).
+#    may still send it by SMS (`sms_anyway`). A reminder that could not
+#    take its template says so (`:reminder_unavailable`).
 #
 # A message with a file (a photo, a PDF) goes on WhatsApp in the window, or
 # nowhere: SMS can't carry it, whatever the agent asks.
 #
 # A decision with no channel is `blocked?`: the message is not sent.
 class ChannelRouting
-  Decision = Struct.new(:channel, :kind, :phone_line, :pinned, :reason, keyword_init: true) do
+  # `whatsapp_template` and `ttl` (seconds) for a reminder that opens the
+  # conversation with its template.
+  Decision = Struct.new(:channel, :kind, :phone_line, :pinned, :reason, :whatsapp_template, :ttl, keyword_init: true) do
     def whatsapp? = channel == "whatsapp"
     def sms? = channel == "sms"
     def blocked? = channel.nil?
+    def template? = kind == "template"
+  end
+
+  # How long a reminder may wait on WhatsApp: until 45 minutes before the
+  # appointment, 2 hours at most. Under 10 minutes, it goes by SMS at once.
+  REMINDER_TTL_MAX = 2.hours
+  REMINDER_TTL_MARGIN = 45.minutes
+  REMINDER_TTL_MIN = 10.minutes
+  # Meta's shortest time-to-live for a utility template: for a person our
+  # SMS don't reach, WhatsApp is worth trying with less than 10 minutes.
+  META_TTL_MIN = 30.seconds
+
+  # Seconds a reminder for an appointment at `event_at` may wait on
+  # WhatsApp if it leaves `now` (negative once too late).
+  def self.reminder_ttl(event_at, now = Time.current)
+    [ REMINDER_TTL_MAX, event_at - now - REMINDER_TTL_MARGIN ].min.to_i
+  end
+
+  # Whether a reminder leaving `now` may still go on WhatsApp: 10 minutes
+  # left, or, for a person our SMS don't reach, Meta's minimum.
+  def self.reminder_time_left?(ttl, sms_refused:)
+    ttl >= REMINDER_TTL_MIN || (sms_refused && ttl >= META_TTL_MIN)
   end
 
   def initialize(message, sms_anyway: false, now: Time.current)
@@ -36,12 +68,18 @@ class ChannelRouting
   def decide
     return media if @message.media?
     return pinned if @message.channel_pinned?
-    return Decision.new(channel: "whatsapp", kind: "text", phone_line: whatsapp_line, pinned: false, reason: :window_open) if free_reply?
+    return Decision.new(channel: "whatsapp", kind: free_kind, phone_line: whatsapp_line, pinned: false, reason: :window_open) if free_reply?
+
+    reminder = reminder_template if @message.reminder?
+    return reminder if reminder
+
     if contact&.sms_refused?
-      return @sms_anyway ? Decision.new(channel: "sms", pinned: true, reason: :sms_anyway) : Decision.new(channel: nil, reason: :sms_refused)
+      return Decision.new(channel: "sms", pinned: true, reason: :sms_anyway) if @sms_anyway
+
+      return Decision.new(channel: nil, reason: @reminder_unavailable ? :reminder_unavailable : :sms_refused)
     end
 
-    Decision.new(channel: "sms", pinned: false, reason: :default)
+    Decision.new(channel: "sms", pinned: false, reason: @reminder_unavailable ? :reminder_unavailable : :default)
   end
 
   # Whether we write first to the person on WhatsApp, outside a window they
@@ -72,6 +110,37 @@ class ChannelRouting
   private
 
   def contact = @message.conversation&.contact
+
+  # Inside the window, a reminder carries its reply buttons.
+  def free_kind
+    @message.team_template&.reply_buttons.present? ? "interactive" : "text"
+  end
+
+  # Rule 3, or nil. `@reminder_unavailable` says why it fell to SMS when
+  # the person would have had it on WhatsApp: the template is not usable,
+  # paid sends are off, or the month's budget is spent.
+  def reminder_template
+    return nil unless starts_on_whatsapp?
+
+    template = WhatsappTemplate.usable_for(whatsapp_line, @message.team_template.key, language: TeamTemplate::LANGUAGE)
+    if template.nil? || WhatsappSpend.paid_sends_off? || budget_spent?
+      @reminder_unavailable = true
+      return nil
+    end
+
+    ttl = self.class.reminder_ttl(@message.event_at, @now)
+    return nil unless self.class.reminder_time_left?(ttl, sms_refused: contact.sms_refused?)
+
+    Decision.new(channel: "whatsapp", kind: "template", phone_line: whatsapp_line, pinned: false, reason: :reminder,
+      whatsapp_template: template, ttl:)
+  end
+
+  # Read without a lock, to announce it: WhatsappProvider reserves on the
+  # locked row when it sends.
+  def budget_spent?
+    spend = WhatsappSpend.find_by(phone_line: whatsapp_line, month: WhatsappSpend.month_of(@now))
+    spend.present? && spend.cents + WhatsappSpend::PAID_SEND_CENTS > WhatsappSpend.budget_cents
+  end
 
   def free_reply?
     recipient.present? && recipient.window_open?(@now)

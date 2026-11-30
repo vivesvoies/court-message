@@ -14,6 +14,8 @@ class Avo::Resources::Team < Avo::BaseResource
     field :default_channel, as: :select, name: "Canal par défaut",
       options: { "WhatsApp" => "whatsapp", "SMS" => "sms" },
       help: "Canal des contacts dont le « Canal privilégié » est « Par défaut ». WhatsApp ne sert que si la ligne de l’équipe l’a."
+    field :places, as: :tags, name: "Lieux des rappels",
+      help: "Tels qu’ils se lisent dans la phrase : « au Pimms Médiation, 663 rue Neper à Nîmes », « par téléphone »."
     field :created_at,
       as: :date,
       format: "yyyy-LL-dd"
@@ -41,6 +43,7 @@ class Avo::Resources::Team < Avo::BaseResource
       field :desc, as: :text
       field :users, as: :has_many, through: :memberships, visible: -> { resource.record.users.any? }
       field :contacts, as: :has_many, visible: -> { resource.record.contacts.any? }
+      field :team_templates, as: :has_many, name: "Modèles de l’équipe"
       field :conversations, as: :has_many, through: :contacts, visible: -> { resource.record.contacts.any? }
     end
   end
@@ -48,5 +51,6 @@ class Avo::Resources::Team < Avo::BaseResource
   def actions
     action Avo::Actions::ArchiveTeam
     action Avo::Actions::UnarchiveTeam
+    action Avo::Actions::InstallReminders
   end
 end

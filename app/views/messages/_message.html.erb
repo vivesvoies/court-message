@@ -5,6 +5,14 @@
   <div class="Message__sender">
     <%= message.sender %>
   </div>
+  <%# A tap on a reminder's button, or a reply quoting one of ours: the
+      message it answers, above it. %>
+  <% if (answered = message.in_reply_to) %>
+    <blockquote class="Message__quote">
+      <span class="Message__quote-label"><%= t("messages.in_reply_to") %></span>
+      <%= answered.content.to_s.truncate(90) %>
+    </blockquote>
+  <% end %>
   <div class="Message__content">
     <% if message.media_attached? && message.media.attached? %>
       <%= render "messages/media", message: %>
@@ -12,6 +20,13 @@
       <%= message.content %>
     <% end %>
   </div>
+  <%# A reminder on WhatsApp: the buttons the person sees under it. %>
+  <% if message.team_template && message.whatsapp_channel? && message.direction == :outbound %>
+    <% buttons = message.whatsapp_template_id ? message.team_template.buttons : message.team_template.reply_buttons %>
+    <div class="Message__buttons">
+      <% buttons.each do |button| %><span class="Message__button"><%= button["title"] %></span><% end %>
+    </div>
+  <% end %>
   <div class="Message__metadata">
     <div class="Message__timestamp">
       <%= whatsapp_logo if message.whatsapp_channel? %>
@@ -52,6 +67,9 @@
         <%= t("messages.may_still_arrive") if message.submitted_status? %>
         <%= link_to t("messages.send_by_sms"), send_by_sms_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
       <% end %>
+    <% end %>
+    <% if message.team_template && message.direction == :outbound %>
+      <div class="Message__note"><%= t("messages.from_modele", title: message.team_template.title) %></div>
     <% end %>
     <% if (note = message_channel_note(message)) %>
       <div class="Message__note"><%= note %></div>

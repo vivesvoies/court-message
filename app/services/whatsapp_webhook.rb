@@ -97,13 +97,20 @@ class WhatsappWebhook
     kind == :status ? "status:#{item['id']}:#{item['status']}:#{item['timestamp']}" : "message:#{item['id']}"
   end
 
-  # [kind, change value, item] for each message and status of the payload.
-  # Other fields (template and account updates) are not handled yet: they
-  # stay in whatsapp_events, logged by type.
+  # Fields about a template: its status (approved, paused, rejected…) and
+  # its category, from the account (the entry's id).
+  TEMPLATE_FIELDS = %w[message_template_status_update template_category_update].freeze
+
+  # [kind, change value, item] for each message and status of the payload,
+  # and for each change to a template. Other fields (account updates) are
+  # not handled yet: they stay in whatsapp_events, logged by type.
   def items(payload)
     Array(payload["entry"]).flat_map do |entry|
       Array(entry.is_a?(Hash) ? entry["changes"] : nil).flat_map do |change|
         next [] unless change.is_a?(Hash)
+        if TEMPLATE_FIELDS.include?(change["field"]) && change["value"].is_a?(Hash)
+          next [ [ :template, { "field" => change["field"], "account_id" => entry["id"].to_s }, change["value"] ] ]
+        end
         next skip(change["field"]) unless change["field"] == "messages" && change["value"].is_a?(Hash)
 
         value = change["value"]
@@ -115,6 +122,8 @@ class WhatsappWebhook
   end
 
   def handle(kind, value, item)
+    return WhatsappTemplateStatus.from_webhook(value["field"], value["account_id"], item) if kind == :template
+
     line = line_for(value)
     case kind
     when :message then WhatsappInboundMessage.new(line:, item:, contacts: value["contacts"]).call

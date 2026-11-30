@@ -52,4 +52,23 @@ class WhatsappResourcesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, "Meta error 190"
   end
+
+  test "shows Meta's templates and a team's modèles, and installs the reminders on a team" do
+    template = create(:whatsapp_template, name: "rappel_rdv", template_key: "rappel_rdv")
+    team = create(:team, places: [ "par téléphone" ])
+
+    get "/avo/resources/whatsapp_templates/#{template.id}"
+    assert_response :success
+    assert_includes response.body, "rappel_rdv"
+
+    Avo::Actions::InstallReminders.new.handle(query: [ team ], fields: {}, current_user: nil, resource: nil)
+    assert_equal [ "Rappel de rendez-vous", "Rappel d’atelier" ], team.team_templates.reload.map(&:title)
+
+    get "/avo/resources/team_templates/#{team.team_templates.first.id}"
+    assert_response :success
+    assert_includes response.body, "Je confirme"
+    get "/avo/resources/teams/#{team.slug}"
+    assert_response :success
+    assert_includes response.body, "par téléphone"
+  end
 end

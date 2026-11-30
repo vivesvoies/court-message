@@ -54,6 +54,44 @@ module WhatsappSends
     @contact.find_or_create_conversation!
   end
 
+  REMINDER_PLACE = "au Pimms Médiation, 663 rue Neper à Nîmes".freeze
+
+  # A WhatsApp conversation whose team has the « Rappel de rendez-vous »
+  # modèle, backed by an approved utility template on the line's account,
+  # and whose person we start with on WhatsApp. Returns the conversation.
+  def reminder_conversation(wrote: nil, template_status: "approved", **options)
+    conversation = whatsapp_conversation(wrote:, **options)
+    @line.update!(whatsapp_business_account_id: "102290129340398")
+    team = conversation.team
+    team.update!(places: [ REMINDER_PLACE ], default_channel: "whatsapp")
+    @agent = create(:user, name: "Camille Durand", teams: [ team ])
+    @team_template = create(:team_template, team:)
+    @whatsapp_template = WhatsappTemplate.find_by(whatsapp_business_account_id: "102290129340398", name: "rappel_rdv") ||
+      create(:whatsapp_template, name: "rappel_rdv", template_key: "rappel_rdv", status: template_status)
+    Conversation.find(conversation.id)
+  end
+
+  # A reminder for an appointment at `at`, routed and saved as
+  # MessagesController does (not saved when nothing may go). The route is
+  # kept in @route.
+  def reminder_message(conversation, at: 3.hours.from_now, sms_anyway: false)
+    filled = @team_template.fill({ "date" => at.to_date.iso8601, "heure" => at.strftime("%H:%M"),
+                                   "conseiller" => "Camille", "lieu" => REMINDER_PLACE }, now: Time.current - 1.minute)
+    raise "invalid reminder: #{filled.errors.inspect}" unless filled.valid?
+
+    message = Message.new(conversation: Conversation.find(conversation.id), sender: @agent, status: :unsent, team_template: @team_template,
+      content: filled.content, fields: filled.words, event_at: filled.event_at)
+    @route = ChannelRouting.new(message, sms_anyway:).decide
+    return message if @route.blocked?
+
+    message.channel = @route.channel
+    message.channel_pinned = @route.pinned
+    message.phone_line = @route.phone_line if @route.whatsapp?
+    message.whatsapp_template = @route.whatsapp_template
+    message.save!
+    message
+  end
+
   # An agent's message, routed and saved as MessagesController does.
   def agent_message(conversation, content: "Bonjour, votre dossier est prêt.", sms_anyway: false)
     message = Message.new(conversation:, content:, sender: create(:user, teams: [ conversation.team ]), status: :unsent)

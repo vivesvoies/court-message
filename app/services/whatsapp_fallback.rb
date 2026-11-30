@@ -56,6 +56,22 @@ module WhatsappFallback
     outcome
   end
 
+  # A reminder WhatsApp did not deliver, too close to its appointment for
+  # an SMS to be of use: it ends « Rappel non remis avant le rendez-vous »
+  # (expired), and the conversation is marked unread for an agent to call.
+  # The same conditional UPDATE as take_over!: once, and never over a
+  # delivery. A late `delivered` still moves it on: it did arrive.
+  def self.give_up!(message, attempt:, reason:)
+    now = Time.current
+    fallback = { "at" => now.utc.iso8601, "attempt_id" => attempt&.id, "reason" => reason.to_s }
+    return nil unless undeliver(message, attempt, fallback, now, TAKEABLE_STATUSES, status: "expired")
+
+    message.reload
+    message.conversation.mark_as_unread!
+    message.broadcast_replace_later_to(message.conversation)
+    :expired
+  end
+
   def self.still_whatsapp(message, attempt, statuses)
     Message.where(id: message.id, channel: "whatsapp", status: statuses)
       .where("provider_message_id IS NOT DISTINCT FROM ?", attempt&.provider_message_id)

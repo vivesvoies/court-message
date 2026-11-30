@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_100400) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -115,6 +115,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
     t.decimal "price_cents", precision: 10, scale: 4
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.datetime "expires_at"
     t.index ["message_id"], name: "index_message_attempts_on_message_id"
     t.index ["message_id"], name: "index_message_attempts_one_pending_per_message", unique: true, where: "((status)::text = 'pending'::text)"
     t.index ["provider_message_id"], name: "index_message_attempts_on_provider_message_id", unique: true, where: "(provider_message_id IS NOT NULL)"
@@ -141,14 +142,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
     t.string "provider_message_id"
     t.datetime "read_at"
     t.string "media_status"
+    t.bigint "team_template_id"
+    t.bigint "in_reply_to_id"
     t.index "((provider_info ->> 'modem_message_id'::text))", name: "index_messages_on_modem_message_id", where: "((provider_info ->> 'modem_message_id'::text) IS NOT NULL)"
     t.index ["conversation_id"], name: "index_messages_on_conversation_id"
+    t.index ["in_reply_to_id"], name: "index_messages_on_in_reply_to_id", where: "(in_reply_to_id IS NOT NULL)"
     t.index ["media_status", "created_at"], name: "index_messages_on_media_status_and_created_at", where: "(media_status IS NOT NULL)"
     t.index ["outbound_uuid"], name: "index_messages_on_outbound_uuid"
     t.index ["phone_line_id", "created_at"], name: "index_messages_on_unsent_sms_claimable", where: "((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))"
     t.index ["phone_line_id"], name: "index_messages_on_phone_line_id"
     t.index ["provider_message_id"], name: "index_messages_on_provider_message_id", unique: true, where: "(provider_message_id IS NOT NULL)"
     t.index ["sender_type", "sender_id"], name: "index_messages_on_sender"
+    t.index ["team_template_id"], name: "index_messages_on_team_template_id", where: "(team_template_id IS NOT NULL)"
     t.index ["whatsapp_template_id"], name: "index_messages_on_whatsapp_template_id", where: "(whatsapp_template_id IS NOT NULL)"
   end
 
@@ -342,6 +347,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
     t.index ["key"], name: "index_solid_queue_semaphores_on_key", unique: true
   end
 
+  create_table "team_templates", force: :cascade do |t|
+    t.bigint "team_id", null: false
+    t.string "key", null: false
+    t.string "title", null: false
+    t.text "body", null: false
+    t.jsonb "fields", default: [], null: false
+    t.jsonb "buttons", default: [], null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["team_id", "key"], name: "index_team_templates_on_team_id_and_key", unique: true
+  end
+
   create_table "teams", force: :cascade do |t|
     t.text "address"
     t.datetime "created_at", null: false
@@ -352,6 +370,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
     t.bigint "phone_line_id"
     t.datetime "archived_at"
     t.string "default_channel", default: "sms", null: false
+    t.jsonb "places", default: [], null: false
     t.index ["name"], name: "index_teams_on_name", unique: true
     t.index ["phone_line_id"], name: "index_teams_on_phone_line_id"
     t.index ["slug"], name: "index_teams_on_slug", unique: true
@@ -470,7 +489,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
   add_foreign_key "memberships", "users"
   add_foreign_key "message_attempts", "messages"
   add_foreign_key "messages", "conversations"
+  add_foreign_key "messages", "messages", column: "in_reply_to_id", on_delete: :nullify
   add_foreign_key "messages", "phone_lines"
+  add_foreign_key "messages", "team_templates"
   add_foreign_key "messages", "whatsapp_templates"
   add_foreign_key "phone_lines", "phone_lines", column: "fallback_phone_line_id"
   add_foreign_key "phone_lines", "sms_gateways"
@@ -483,6 +504,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_100100) do
   add_foreign_key "solid_queue_ready_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_recurring_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
   add_foreign_key "solid_queue_scheduled_executions", "solid_queue_jobs", column: "job_id", on_delete: :cascade
+  add_foreign_key "team_templates", "teams"
   add_foreign_key "teams", "phone_lines"
   add_foreign_key "templates", "users"
   add_foreign_key "whatsapp_recipients", "phone_lines"

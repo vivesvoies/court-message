@@ -25,6 +25,16 @@
   resize: vertical;
   height: auto;
   background-color: var(--messages-bg);
+
+  // In place of the team's modèles and their form.
+  &[hidden] {
+    display: none;
+  }
+}
+
+.MessageForm__channel[hidden],
+.MessageForm__character_count[hidden] {
+  display: none;
 }
 
 .MessageForm__input-group .MessageForm__field:first-child {
@@ -100,4 +110,175 @@
 // The send buttons swap with the channel line's state.
 .MessageForm .cm-btn[hidden] {
   display: none;
+}
+
+// The team's modèles, in place of the text box.
+.MessageForm__modeles {
+  display: flex;
+  flex-direction: column;
+  gap: .125rem;
+  border: 1px solid var(--color-black);
+  border-radius: .5rem;
+  padding: .5rem;
+  background: var(--color-white);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.MessageForm__modeles-title {
+  margin: .25rem .5rem;
+  font-size: .8rem;
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+
+.MessageForm__modele {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: .4rem .5rem;
+  border-radius: .375rem;
+  cursor: pointer;
+  font: inherit;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--color-latte);
+  }
+
+  small {
+    display: block;
+    color: var(--text-tertiary);
+  }
+}
+
+.MessageForm__modele--free {
+  text-decoration: underline;
+}
+
+.MessageForm__channel-text--warning {
+  display: block;
+  color: #9a3b00;
+}
+
+.MessageForm__reminder:empty {
+  display: none;
+}
+
+// A modèle's form: its fields, then what the person will receive.
+.ReminderForm {
+  border: 1px solid var(--color-ochre);
+  border-radius: .5rem;
+  padding: .75rem 1rem;
+  background: var(--color-sable);
+}
+
+.ReminderForm__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: .5rem;
+}
+
+.ReminderForm__free {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+  font-size: .85rem;
+}
+
+.ReminderForm__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem 1rem;
+}
+
+.ReminderForm__field--date {
+  grid-column: 1 / -1;
+}
+
+.ReminderForm__label {
+  display: block;
+  font-size: .8rem;
+  font-weight: bold;
+}
+
+.ReminderForm__input,
+.ReminderForm__date {
+  width: 100%;
+  padding: .3rem .4rem;
+  border: 1px solid var(--color-ochre);
+  border-radius: .3rem;
+  background: var(--color-white);
+  margin-top: .15rem;
+  font: inherit;
+}
+
+.ReminderForm__date {
+  width: auto;
+  margin-top: 0;
+}
+
+.ReminderForm__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem;
+  margin-top: .2rem;
+}
+
+.ReminderForm__chip {
+  border: 1px solid var(--color-black);
+  background: var(--color-white);
+  border-radius: 1rem;
+  padding: .1rem .6rem;
+  font: inherit;
+  font-size: .8rem;
+  cursor: pointer;
+}
+
+.ReminderForm__chip--on {
+  background: var(--color-black);
+  color: var(--color-white);
+}
+
+.ReminderForm__preview {
+  margin-top: .75rem;
+  background: var(--color-white);
+  border-radius: .5rem;
+  padding: .6rem .8rem;
+  line-height: 1.4;
+}
+
+.ReminderForm__preview-label {
+  display: block;
+  font-size: .75rem;
+  color: var(--text-tertiary);
+  margin-bottom: .2rem;
+}
+
+.ReminderForm__preview-text {
+  margin: 0;
+}
+
+.ReminderForm__errors {
+  margin: .5rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.ReminderForm__channel {
+  margin-top: .5rem;
+}
+
+.ReminderForm__field--place,
+.ReminderForm__field--text {
+  grid-column: 1 / -1;
 }

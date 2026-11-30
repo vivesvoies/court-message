@@ -8,6 +8,7 @@
 #  default_channel :string           default("sms"), not null
 #  desc            :text
 #  name            :text             not null
+#  places          :jsonb            not null
 #  slug            :text             not null
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null

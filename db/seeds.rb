@@ -105,6 +105,12 @@ teams.each do |team|
   Rails.logger.info("Creating team: #{team[:name]}")
 end
 
+# The two reminder modèles, and a place for their « Lieu ».
+Team.find_each do |team|
+  team.update!(places: [ "au Pimms Médiation, 663 rue Neper à Nîmes", "par téléphone" ])
+  TeamTemplate.install_standard!(team)
+end
+
 memberships = [
   {
     team_id: 1,

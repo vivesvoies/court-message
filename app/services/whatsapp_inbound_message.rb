@@ -139,9 +139,11 @@ class WhatsappInboundMessage
     # another BSUID is checked by a human (see WhatsappRecipient).
     contact.update_columns(whatsapp_recipient_id: recipient.id) if contact.whatsapp_recipient_id.nil?
     conversation = contact.find_or_create_conversation!
+    answered = answered_message(conversation)
     @message = Message.create!(
       sender: contact, conversation:, content:, status: :inbound, channel: :whatsapp,
-      phone_line: @line, provider_message_id: wamid, provider_info: provider_info, media_status:
+      phone_line: @line, provider_message_id: wamid, provider_info: provider_info.merge(button_info(answered)), media_status:,
+      in_reply_to: answered
     )
     if @message.media_pending?
       id = @message.id
@@ -158,6 +160,30 @@ class WhatsappInboundMessage
     # Their message opens the window: the composer now says « WhatsApp ».
     conversation.broadcast_composer_channel
     :saved
+  end
+
+  # The message of ours the person answers (a tap on a reminder's button,
+  # or a reply quoting it), by WhatsApp's context.id: the wamid of the
+  # attempt it came from, which stays on the attempt after SMS took over.
+  # Only in this conversation: a context.id never shows another
+  # conversation's words.
+  def answered_message(conversation)
+    context_id = @item.dig("context", "id").to_s
+    return nil if context_id.blank?
+
+    message = MessageAttempt.find_by(provider_message_id: context_id)&.message || Message.find_by(provider_message_id: context_id)
+    message if message && message.conversation_id == conversation.id && !message.inbound_status?
+  end
+
+  # Which button was tapped, by the modèle's stable id (`confirm`,
+  # `decline`): a free message's reply carries it, a template's quick reply
+  # carries its words.
+  def button_info(answered)
+    id = case type
+    when "interactive" then @item.dig("interactive", "button_reply", "id").presence
+    when "button" then answered&.team_template&.button_id_for(@item.dig("button", "payload"), @item.dig("button", "text"))
+    end
+    id ? { "button_id" => id.to_s.truncate(40) } : {}
   end
 
   # What support and later features need: Meta's time, the reminder a tap

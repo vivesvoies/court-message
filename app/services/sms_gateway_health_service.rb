@@ -70,7 +70,7 @@ class SmsGatewayHealthService
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines +
       unprocessed_whatsapp_events + silent_whatsapp_lines + lost_whatsapp_answers + whatsapp_sends_without_status +
       paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks + unfetched_whatsapp_media +
-      ephemeral_media_storage + stuck_jobs + failed_jobs
+      ephemeral_media_storage + stuck_jobs + failed_jobs + unusable_whatsapp_templates + overdue_reminder_expiries
   end
 
   private
@@ -350,6 +350,33 @@ class SmsGatewayHealthService
 
     [ Issue.new(:error, "storage", "files are stored on the container's disk, emptied at each deploy: " \
       "set ACTIVE_STORAGE_SERVICE to the bucket in France") ]
+  end
+
+  # Templates that back a modèle, on an account a line sends from, that
+  # Meta no longer lets us use (paused, rejected, disabled, in review, or
+  # filed under another category): reminders go by SMS meanwhile, and
+  # people our SMS don't reach get none. Super admins were emailed once.
+  def unusable_whatsapp_templates
+    accounts = PhoneLine.active.where.not(whatsapp_phone_number_id: nil).where.not(whatsapp_business_account_id: nil)
+      .distinct.pluck(:whatsapp_business_account_id)
+    # One row per (account, modèle, language, variant): the unique index.
+    WhatsappTemplate.where(whatsapp_business_account_id: accounts).where.not(template_key: nil).reject(&:usable?).map do |template|
+      Issue.new(template.status == "pending" && template.category == "utility" ? :warning : :error, "WhatsApp template #{template.name}",
+        "not usable (#{template.status}, #{template.category}) since #{template.updated_at.iso8601}: its reminders go by SMS; " \
+        "if Meta deleted it for good, clear its « clé du modèle » in Avo")
+    end
+  end
+
+  # Reminders past their time-to-live that the cron should have handed to
+  # SMS by now: `whatsapp:every_ten_minutes` is not running.
+  def overdue_reminder_expiries
+    overdue = MessageAttempt.where(kind: "template", status: WhatsappReminderExpiry::OPEN_ATTEMPT_STATUSES)
+      .where(expires_at: WhatsappReminderExpiry::LOOKBACK.ago..(WhatsappReminderExpiry::GRACE + 20.minutes).ago)
+      .joins(:message).merge(Message.whatsapp_channel.where(status: WhatsappFallback::TAKEABLE_STATUSES))
+    whatsapp_attempt_issues(overdue) do |line, count|
+      Issue.new(:error, "line #{line&.phone || 'unknown'}",
+        "#{count} WhatsApp reminder(s) past their time-to-live not handed to SMS: is whatsapp:every_ten_minutes running?")
+    end
   end
 
   # Solid Queue's worker, inside Puma, stopped or never started.
