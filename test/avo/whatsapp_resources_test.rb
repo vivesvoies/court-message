@@ -23,6 +23,14 @@ class WhatsappResourcesTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     patch "/avo/resources/whatsapp_recipients/#{@recipient.id}", params: { record: { profile_name: "X" } }
     assert_response :forbidden
+    contact = create(:contact)
+    # Avo fails on an association the resource doesn't show: either way, no link.
+    begin
+      post "/avo/resources/whatsapp_recipients/#{@recipient.id}/contacts", params: { fields: { related_id: contact.id } }
+    rescue NoMethodError
+      nil
+    end
+    assert_nil contact.reload.whatsapp_recipient_id
     assert WhatsappEvent.exists?(@event.id)
     assert_equal "Samira H.", @recipient.reload.profile_name
   end

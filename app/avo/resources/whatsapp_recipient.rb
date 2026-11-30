@@ -14,6 +14,10 @@ class Avo::Resources::WhatsappRecipient < Avo::BaseResource
     field :opt_in_source, as: :text, name: "Accord par", readonly: true
     field :stopped_at, as: :date_time, name: "Arrêt demandé le", readonly: true
     field :unreachable_at, as: :date_time, name: "Injoignable depuis", readonly: true
-    field :contacts, as: :has_many, hide_on: [ :new, :edit ]
+    # Their contacts, as text: an association field would let Avo attach a
+    # contact to this person, and hand it their agreement and window.
+    field :contact_list, as: :text, name: "Contacts", only_on: :show do
+      record.contacts.includes(:team).map { |contact| "#{contact} (#{contact.team.name}, ##{contact.id})" }.join(", ")
+    end
   end
 end
