@@ -7,19 +7,19 @@
 # - whatsapp_template: the Meta template it went with, if any;
 # - provider_message_id: WhatsApp's id (wamid). Inbound, it makes a webhook
 #   received twice one message; outbound, the id of the current attempt.
-# All nullable, no backfill; indexes built without locking the table.
+# All nullable, no backfill. The foreign key is added unchecked here, in a
+# short transaction; it is checked, and the indexes built, without blocking
+# writes in the next migration.
 class AddWhatsappFieldsToMessages < ActiveRecord::Migration[8.1]
-  disable_ddl_transaction!
-
   def change
+    # See AddChannelToMessages: never stall the line waiting for the lock.
+    reversible { execute "SET LOCAL lock_timeout = '5s'" }
     change_table :messages, bulk: true do |t|
       t.jsonb :fields
       t.datetime :event_at
       t.bigint :whatsapp_template_id
       t.string :provider_message_id
     end
-    add_foreign_key :messages, :whatsapp_templates
-    add_index :messages, :whatsapp_template_id, where: "whatsapp_template_id IS NOT NULL", algorithm: :concurrently
-    add_index :messages, :provider_message_id, unique: true, where: "provider_message_id IS NOT NULL", algorithm: :concurrently
+    add_foreign_key :messages, :whatsapp_templates, validate: false
   end
 end
