@@ -486,6 +486,17 @@ class WhatsappKnockTest < ActiveSupport::TestCase
     assert message.reload.whatsapp_channel?
   end
 
+  test "the health check says when no knock is usable on a line's account" do
+    @knock_template.update!(category: "marketing")
+
+    issue = SmsGatewayHealthService.new.issues.find { |candidate| candidate.message.start_with?("no WhatsApp knock usable") }
+    assert issue
+    assert_includes issue.message, "reponse_en_attente: approved, marketing"
+
+    @knock_template.update!(category: "utility")
+    assert_not(SmsGatewayHealthService.new.issues.any? { |candidate| candidate.message.start_with?("no WhatsApp knock usable") })
+  end
+
   test "a held message whose knock never left goes by SMS after 10 minutes" do
     message = held_message(@conversation)
 

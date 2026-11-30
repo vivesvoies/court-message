@@ -71,7 +71,7 @@ class SmsGatewayHealthService
       unprocessed_whatsapp_events + silent_whatsapp_lines + lost_whatsapp_answers + whatsapp_sends_without_status +
       paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks + unfetched_whatsapp_media +
       ephemeral_media_storage + stuck_jobs + failed_jobs + unusable_whatsapp_templates + overdue_reminder_expiries +
-      untapped_knocks + stuck_held_messages
+      untapped_knocks + stuck_held_messages + unusable_knocks
   end
 
   private
@@ -377,6 +377,20 @@ class SmsGatewayHealthService
     whatsapp_attempt_issues(overdue) do |line, count|
       Issue.new(:error, "line #{line&.phone || 'unknown'}",
         "#{count} WhatsApp reminder(s) past their time-to-live not handed to SMS: is whatsapp:every_ten_minutes running?")
+    end
+  end
+
+  # Accounts that have knock templates, none of which Meta lets us use
+  # (paused, in review, filed as marketing): « par WhatsApp » is no longer
+  # offered for free text there.
+  def unusable_knocks
+    PhoneLine.active.where.not(whatsapp_phone_number_id: nil).where.not(whatsapp_business_account_id: nil).filter_map do |line|
+      knocks = WhatsappTemplate.where(whatsapp_business_account_id: line.whatsapp_business_account_id, name: WhatsappKnock.template_names)
+      next if knocks.none? || WhatsappKnock.template_for(line)
+
+      Issue.new(:warning, "line #{line.phone}",
+        "no WhatsApp knock usable (#{knocks.map { |knock| "#{knock.name}: #{knock.status}, #{knock.category}" }.join('; ')}): " \
+        "free text goes by SMS only when the window is closed")
     end
   end
 
