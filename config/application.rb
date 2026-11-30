@@ -30,6 +30,17 @@ module CourtMessage
 
     config.eager_load_paths << Rails.root.join("app", "providers")
 
+    # Files people send on WhatsApp (identity papers, pay slips), opened on
+    # shared PCs. Active Storage's own routes would serve any file to
+    # whoever holds its signed URL, without a check or a log: they are off,
+    # and MediaController serves files instead. No file is decoded on the
+    # server (no analysis, preview or variant): decoders are an attack
+    # surface, and the browser sizes images itself.
+    config.active_storage.draw_routes = false
+    config.active_storage.analyzers = []
+    config.active_storage.previewers = []
+    config.active_storage.variant_processor = :disabled
+
     # From https://docs.sendgrid.com/for-developers/sending-email/rubyonrails
 
     config.action_mailer.smtp_settings = {
