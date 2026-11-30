@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100500) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100600) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -68,6 +68,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100500) do
     t.index ["team_id", "user_id"], name: "index_memberships_on_team_id_and_user_id", unique: true
     t.index ["team_id"], name: "index_memberships_on_team_id"
     t.index ["user_id"], name: "index_memberships_on_user_id"
+  end
+
+  create_table "message_attempts", force: :cascade do |t|
+    t.bigint "message_id", null: false
+    t.string "channel", null: false
+    t.string "kind", null: false
+    t.uuid "reference", default: -> { "gen_random_uuid()" }, null: false
+    t.string "provider_message_id"
+    t.string "status", default: "pending", null: false
+    t.string "error_code"
+    t.jsonb "error_details"
+    t.string "billing_category"
+    t.boolean "billable"
+    t.decimal "price_cents", precision: 10, scale: 4
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["message_id"], name: "index_message_attempts_on_message_id"
+    t.index ["message_id"], name: "index_message_attempts_one_pending_per_message", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["provider_message_id"], name: "index_message_attempts_on_provider_message_id", unique: true, where: "(provider_message_id IS NOT NULL)"
+    t.index ["reference"], name: "index_message_attempts_on_reference", unique: true
   end
 
   create_table "messages", force: :cascade do |t|
@@ -210,6 +230,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100500) do
   add_foreign_key "conversations", "messages", column: "last_message_id"
   add_foreign_key "memberships", "teams"
   add_foreign_key "memberships", "users"
+  add_foreign_key "message_attempts", "messages"
   add_foreign_key "messages", "conversations"
   add_foreign_key "messages", "phone_lines"
   add_foreign_key "messages", "whatsapp_templates"

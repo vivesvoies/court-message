@@ -67,6 +67,8 @@ class Message < ApplicationRecord
   # appointment's start: the text can be rendered again for an SMS, and the
   # appointment bounds how long the reminder may wait on WhatsApp.
   belongs_to :whatsapp_template, optional: true
+  # Each submission to a provider (WhatsApp for now), see MessageAttempt.
+  has_many :attempts, class_name: "MessageAttempt", dependent: :delete_all
   delegate :team, to: :conversation
   after_create :associate_user_with_conversation
   after_save :update_conversation_last_message, if: :saved_change_to_conversation_id?
