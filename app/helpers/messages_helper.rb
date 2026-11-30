@@ -1,4 +1,15 @@
 module MessagesHelper
+  # A small WhatsApp glyph: WhatsApp messages are told apart by it and by
+  # their colour, never by the word. Labelled for screen readers.
+  def whatsapp_logo(css_class: nil)
+    tag.svg(class: [ "WhatsappLogo", css_class ], width: 13, height: 13, viewBox: "0 0 24 24", role: "img",
+      aria: { label: "WhatsApp" }) do
+      tag.path(fill: "#25a35a", d: "M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z") +
+        tag.path(fill: "#fff", d: "M9 7.2c.3 0 .5 0 .7.5l.8 1.9c.1.3 0 .5-.2.7l-.6.7c.8 1.5 2 2.6 3.5 3.4l.7-.8c.2-.2.4-.3.7-.2" \
+          "l1.9.9c.3.1.4.3.4.6 0 1.2-1 2.2-2.3 2.1C11 16.7 7.4 13 7.1 9.3 7 8 7.9 7.2 9 7.2z")
+    end
+  end
+
   # The status shown under a message. A message still waiting for its
   # provider's confirmation is "on its way" for DELIVERY_CONFIRMATION_WINDOW,
   # then "not confirmed": it may still arrive, but agents should know.
