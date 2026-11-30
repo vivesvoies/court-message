@@ -69,9 +69,12 @@ class WhatsappStatusUpdateTest < ActiveSupport::TestCase
     assert_equal "failed", @attempt.reload.status
     assert_equal "131026", @attempt.error_code
     assert_equal 131026, @attempt.error_details.first["code"]
-    assert @attempt.message.reload.undeliverable_status?
-    assert_equal "131026", @attempt.message.provider_info.dig("delivery_report", "error", "code").to_s
     assert @recipient.reload.unreachable?
+    # SMS took over, keeping why.
+    message = @attempt.message.reload
+    assert message.sms_channel?
+    assert message.channel_pinned?
+    assert_equal "131026", message.provider_info.dig("whatsapp_fallback", "code")
   end
 
   test "does not mark the person unreachable for a failure older than their last message" do
@@ -82,10 +85,12 @@ class WhatsappStatusUpdateTest < ActiveSupport::TestCase
     assert_not @recipient.reload.unreachable?
   end
 
-  test "leaves other failures off the person, as « Message non distribué »" do
+  test "leaves other failures off the person, and never rests the message in failed" do
     receive_whatsapp(:status_failed, wamid: "wamid.ours", code: 131000)
 
-    assert @attempt.message.reload.failed_status?
+    message = @attempt.message.reload
+    assert message.sms_channel?, "SMS takes over a failed WhatsApp message"
+    assert_not message.failed_status?
     assert_not @recipient.reload.unreachable?
   end
 

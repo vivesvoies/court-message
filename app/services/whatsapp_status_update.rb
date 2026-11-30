@@ -12,13 +12,19 @@
 #   (pricing) is kept whatever the rank.
 # - The message follows only while this attempt is its current one, and
 #   only while it is still a WhatsApp message: after a fallback to SMS, a
-#   late "delivered" stays on the attempt, never on the SMS.
+#   late "delivered" stays on the attempt, never on the SMS (the bubble
+#   then says it arrived on WhatsApp too).
+# - "read" is "delivered" on the message, with read_at: « Lu ».
+# - "failed" never rests on the message: SMS takes over at once
+#   (WhatsappFallback), or, for a person our SMS don't reach, the message
+#   ends « Message non distribué ». A code about the whole line switches
+#   WhatsApp off there (WhatsappProvider::MetaErrors).
 # - The person: a send WhatsApp could not carry to their phone (131026)
 #   marks them unreachable, unless they wrote since; a delivery clears it.
 # - A status for a message we never sent means someone else sends with our
 #   number (a stolen token): logged and reported, never applied.
 class WhatsappStatusUpdate
-  RANKS = { "pending" => 0, "refused" => 0, "accepted" => 0, "sent" => 1, "failed" => 2, "delivered" => 3, "read" => 4 }.freeze
+  RANKS = { "pending" => 0, "refused" => 0, "accepted" => 0, "abandoned" => 0, "sent" => 1, "failed" => 2, "delivered" => 3, "read" => 4 }.freeze
   # A voice note listened to is a message read.
   ALIASES = { "played" => "read" }.freeze
   # Meta's codes for "this person can't get WhatsApp messages": no
@@ -118,16 +124,39 @@ class WhatsappStatusUpdate
 
   def apply_to_message(attempt)
     message = attempt.message
+    return arrived_too(message) if message.sms_channel? && %w[delivered read].include?(@status)
     return unless message.whatsapp_channel?
     return unless current?(message, attempt)
+    return failed_send(message, attempt) if @status == "failed"
 
-    status = case @status
-    when "sent" then "submitted"
-    when "failed" then UNREACHABLE_CODES.include?(error_code) ? "undeliverable" : "failed"
-    else "delivered"
-    end
-    report = ({ "error" => errors.first.slice("code", "title") } if @status == "failed" && errors.any?)
+    message.record_provider_status!(@status == "sent" ? "submitted" : "delivered")
+    record_read(message) if @status == "read"
+  end
+
+  def failed_send(message, attempt)
+    kind = WhatsappProvider::MetaErrors.kind(error_code)
+    WhatsappProvider::MetaErrors.report(message, attempt, kind)
+    return if WhatsappFallback.take_over!(message, attempt:, reason: kind)
+
+    # Already delivered, or moved on: the rank rule decides, as before.
+    status = UNREACHABLE_CODES.include?(error_code) ? "undeliverable" : "failed"
+    report = ({ "error" => errors.first.slice("code", "title") } if errors.any?)
     message.record_provider_status!(status, report:)
+  end
+
+  def record_read(message)
+    message.with_lock("FOR NO KEY UPDATE") { message.update!(read_at: at) if message.read_at.nil? }
+  end
+
+  # SMS took over this message, and its WhatsApp copy reached the phone
+  # after all: kept on the bubble (« Arrivé aussi sur WhatsApp à 10 h 40 »),
+  # the first time only. The SMS's own status is untouched.
+  def arrived_too(message)
+    message.with_lock("FOR NO KEY UPDATE") do
+      next if message.provider_info&.key?("whatsapp_arrived_at")
+
+      message.update!(provider_info: (message.provider_info || {}).merge("whatsapp_arrived_at" => at.utc.iso8601))
+    end
   end
 
   # The message's latest attempt is its current one; a message whose
