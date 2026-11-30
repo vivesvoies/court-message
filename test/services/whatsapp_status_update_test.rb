@@ -98,13 +98,15 @@ class WhatsappStatusUpdateTest < ActiveSupport::TestCase
   end
 
   test "leaves a message that fell back to SMS alone: a late delivery stays on the WhatsApp attempt" do
-    @attempt.message.update!(channel: :sms, status: :delivered)
+    # As the take-over to SMS leaves it: no WhatsApp id, on its way by SMS.
+    @attempt.message.update!(channel: :sms, provider_message_id: nil, status: :submitted)
 
-    receive_whatsapp(:status_failed, wamid: "wamid.ours", code: 131000)
+    status!("delivered")
 
-    assert_equal "failed", @attempt.reload.status
-    assert @attempt.message.reload.delivered_status?
-    assert @attempt.message.sms_channel?
+    assert_equal "delivered", @attempt.reload.status
+    message = @attempt.message.reload
+    assert message.submitted_status?
+    assert_nil message.provider_message_id
   end
 
   test "leaves the message alone when the status is about an older attempt" do
