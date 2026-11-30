@@ -18,27 +18,33 @@
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #  conversation_id      :bigint           not null
+#  in_reply_to_id       :bigint
 #  phone_line_id        :bigint
 #  provider_message_id  :string
 #  sender_id            :bigint           not null
+#  team_template_id     :bigint
 #  whatsapp_template_id :bigint
 #
 # Indexes
 #
 #  index_messages_on_conversation_id              (conversation_id)
+#  index_messages_on_in_reply_to_id               (in_reply_to_id) WHERE (in_reply_to_id IS NOT NULL)
 #  index_messages_on_media_status_and_created_at  (media_status,created_at) WHERE (media_status IS NOT NULL)
 #  index_messages_on_modem_message_id             (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
 #  index_messages_on_outbound_uuid                (outbound_uuid)
 #  index_messages_on_phone_line_id                (phone_line_id)
 #  index_messages_on_provider_message_id          (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
 #  index_messages_on_sender                       (sender_type,sender_id)
+#  index_messages_on_team_template_id             (team_template_id) WHERE (team_template_id IS NOT NULL)
 #  index_messages_on_unsent_sms_claimable         (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
 #  index_messages_on_whatsapp_template_id         (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (conversation_id => conversations.id)
+#  fk_rails_...  (in_reply_to_id => messages.id) ON DELETE => nullify
 #  fk_rails_...  (phone_line_id => phone_lines.id)
+#  fk_rails_...  (team_template_id => team_templates.id)
 #  fk_rails_...  (whatsapp_template_id => whatsapp_templates.id)
 #
 class Message < ApplicationRecord
@@ -70,6 +76,12 @@ class Message < ApplicationRecord
   # appointment's start: the text can be rendered again for an SMS, and the
   # appointment bounds how long the reminder may wait on WhatsApp.
   belongs_to :whatsapp_template, optional: true
+  # The team's modèle it was written from (a reminder), its words in
+  # `fields`: routed as a reminder, sent with its buttons.
+  belongs_to :team_template, optional: true
+  # The reminder a person's tap answers, by WhatsApp's context.id: in the
+  # same conversation only, never "the latest one".
+  belongs_to :in_reply_to, class_name: "Message", optional: true
   # Each submission to a provider (WhatsApp for now), see MessageAttempt.
   has_many :attempts, class_name: "MessageAttempt", dependent: :delete_all
   # A photo, voice note or PDF, received or sent on WhatsApp (WhatsappMedia).
@@ -102,8 +114,19 @@ class Message < ApplicationRecord
   # retried ack, a webhook arriving out of order) must never undo it.
   FINAL_STATUSES = %w[delivered rejected undeliverable expired].freeze
 
+  # A message written from a reminder modèle: it has an appointment.
+  def reminder?
+    team_template_id.present? && event_at.present?
+  end
+
   def retryable?
-    UNDELIVERED_STATUSES.include?(status)
+    UNDELIVERED_STATUSES.include?(status) && !reminder_overtaken?
+  end
+
+  # A reminder WhatsApp did not deliver before its appointment came too
+  # close (WhatsappFallback.give_up!): nothing is left to send.
+  def reminder_overtaken?
+    expired_status? && provider_info&.dig("whatsapp_fallback", "reason") == "too_late"
   end
 
   # How long a sent message may wait for the provider's confirmation before
