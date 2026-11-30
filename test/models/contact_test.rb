@@ -10,6 +10,7 @@
 #  notes_updated_at     :datetime
 #  origin               :string           default("agent"), not null
 #  phone                :string
+#  sms_refused_at       :datetime
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #  blocked_by_id        :bigint
@@ -184,5 +185,85 @@ class ContactTest < ActiveSupport::TestCase
 
     assert_equal(concurrent, contact.find_or_create_conversation!)
     assert_equal(1, Conversation.where(contact_id: contact.id).count)
+  end
+end
+
+# Two SMS in a row refused by the network mark the contact; the next
+# delivered SMS clears the mark. Driven through the status reports, as the
+# gateway and Vonage deliver them.
+class ContactSmsRefusalTest < ActiveSupport::TestCase
+  setup do
+    @contact = create(:contact, :with_conversation)
+  end
+
+  def sms(status, at: Time.current, channel: :sms)
+    message = create(:outbound_message, conversation: @contact.conversation, status: :submitted, created_at: at, channel:)
+    message.record_provider_status!(status)
+    message
+  end
+
+  test "two refusals in a row mark the contact" do
+    sms(:undeliverable, at: 2.minutes.ago)
+    assert_nil(@contact.reload.sms_refused_at, "one refusal is not enough")
+
+    sms(:rejected, at: 1.minute.ago)
+    assert(@contact.reload.sms_refused?)
+  end
+
+  test "the next delivered SMS clears the mark" do
+    sms(:undeliverable, at: 3.minutes.ago)
+    sms(:undeliverable, at: 2.minutes.ago)
+    marked_at = @contact.reload.sms_refused_at
+
+    sms(:undeliverable, at: 90.seconds.ago)
+    assert_equal(marked_at, @contact.reload.sms_refused_at, "a third refusal keeps the first date")
+
+    sms(:delivered, at: 1.minute.ago)
+    assert_nil(@contact.reload.sms_refused_at)
+  end
+
+  test "a delivered SMS between two refusals breaks the row" do
+    sms(:undeliverable, at: 3.minutes.ago)
+    sms(:delivered, at: 2.minutes.ago)
+    sms(:undeliverable, at: 1.minute.ago)
+
+    assert_nil(@contact.reload.sms_refused_at)
+  end
+
+  test "the row is in the order the SMS were sent, not the order the reports came" do
+    older = create(:outbound_message, conversation: @contact.conversation, status: :submitted, created_at: 3.minutes.ago)
+    sms(:undeliverable, at: 2.minutes.ago)
+    sms(:undeliverable, at: 1.minute.ago)
+
+    older.record_provider_status!(:delivered)
+
+    assert(@contact.reload.sms_refused?, "a late report on an older SMS says nothing about the newer ones")
+  end
+
+  test "an expired SMS or a modem failure is not a refusal" do
+    sms(:expired, at: 2.minutes.ago)
+    sms(:failed, at: 1.minute.ago)
+    sms(:undeliverable)
+
+    assert_nil(@contact.reload.sms_refused_at)
+  end
+
+  # A WhatsApp message that could not be delivered says nothing about SMS.
+  test "WhatsApp messages do not count" do
+    sms(:undeliverable, at: 2.minutes.ago, channel: :whatsapp)
+    sms(:undeliverable, at: 1.minute.ago)
+    assert_nil(@contact.reload.sms_refused_at)
+
+    sms(:undeliverable, at: 3.minutes.ago)
+    @contact.reload.update_columns(sms_refused_at: 1.hour.ago)
+    sms(:delivered, channel: :whatsapp)
+    assert(@contact.reload.sms_refused?, "a delivered WhatsApp message does not clear it")
+  end
+
+  test "messages the person sent do not count" do
+    2.times { create(:inbound_message, sender: @contact, conversation: @contact.conversation, status: :undeliverable) }
+    sms(:undeliverable)
+
+    assert_nil(@contact.reload.sms_refused_at)
   end
 end

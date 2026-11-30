@@ -134,7 +134,11 @@ class Message < ApplicationRecord
 
       self.provider_info = (provider_info || {}).merge("delivery_report" => report) if report.present?
       self.status = new_status
-      save
+      next false unless save
+
+      # The network's verdict on an SMS tells whether SMS reach this person.
+      conversation.contact.recheck_sms_refusal! if Contact::SMS_VERDICT_STATUSES.include?(new_status)
+      true
     end
   end
 

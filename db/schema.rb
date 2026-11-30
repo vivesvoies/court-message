@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -33,6 +33,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100100) do
     t.string "origin", default: "agent", null: false
     t.datetime "blocked_at"
     t.bigint "blocked_by_id"
+    t.datetime "sms_refused_at"
     t.index ["blocked_by_id"], name: "index_contacts_on_blocked_by_id"
     t.index ["created_by_id"], name: "index_contacts_on_created_by_id"
     t.index ["notes_last_editor_id"], name: "index_contacts_on_notes_last_editor_id"

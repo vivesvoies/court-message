@@ -10,6 +10,7 @@
 #  notes_updated_at     :datetime
 #  origin               :string           default("agent"), not null
 #  phone                :string
+#  sms_refused_at       :datetime
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #  blocked_by_id        :bigint
@@ -93,6 +94,35 @@ class Contact < ApplicationRecord
 
   def unblock!
     update!(blocked_at: nil, blocked_by: nil)
+  end
+
+  # Statuses by which the network says whether an SMS reached the person:
+  # "delivered", or a refusal. "expired" is left out: a phone off for days
+  # is not a number that refuses our SMS.
+  SMS_REFUSED_STATUSES = %w[rejected undeliverable].freeze
+  SMS_VERDICT_STATUSES = (%w[delivered] + SMS_REFUSED_STATUSES).freeze
+
+  # Whether our SMS reach this person, from the network's last two verdicts
+  # on the SMS sent to them, in the order they were sent: two refusals in a
+  # row set sms_refused_at, the next delivered SMS clears it. Recomputed from
+  # the messages, never counted up, so a repeated or late report cannot
+  # drift it. Run under the contact's row lock: two reports landing together
+  # read each other's result. Called by Message#record_provider_status!.
+  def recheck_sms_refusal!
+    with_lock("FOR NO KEY UPDATE") do
+      verdicts = Message.sms_channel.where(conversation_id: conversation&.id, sender_type: "User", status: SMS_VERDICT_STATUSES)
+        .order(created_at: :desc, id: :desc).limit(2).pluck(:status)
+
+      if verdicts.size == 2 && verdicts.all? { |status| SMS_REFUSED_STATUSES.include?(status) }
+        update_columns(sms_refused_at: Time.current) if sms_refused_at.nil?
+      elsif verdicts.first == "delivered" && sms_refused_at
+        update_columns(sms_refused_at: nil)
+      end
+    end
+  end
+
+  def sms_refused?
+    sms_refused_at.present?
   end
 
   private
