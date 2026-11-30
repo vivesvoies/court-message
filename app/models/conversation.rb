@@ -99,7 +99,7 @@ class Conversation < ApplicationRecord
   end
 
   # What the composer announces may have changed (the person wrote on
-  # WhatsApp, an agent ticked a box on the contact, our SMS stopped or
+  # WhatsApp, our SMS stopped or
   # started reaching them): its line is rendered again for open pages,
   # once the change is committed, so it renders what the database holds.
   def broadcast_composer_channel

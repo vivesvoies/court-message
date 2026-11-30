@@ -56,6 +56,7 @@ fr:
         name: "Nom de l’équipe"
         slug: "L’identifiant unique de l’équipe"
         address: "L’adresse de l’équipe"
+        default_channel: "Le canal par défaut"
       membership:
         user:
           one: "L’utilisateur"
@@ -175,9 +176,9 @@ fr:
       day_at: "%{day} à %{time}"
     reach:
       sms_refused: "Nos SMS n’arrivent pas chez cette personne"
-      stopped: "WhatsApp arrêté pour cette personne"
+      channel: "Canal privilégié : %{channel}"
+      default_channel: "Canal privilégié : %{channel} (par défaut)"
       unreachable: "Pas de WhatsApp sur ce numéro pour l’instant"
-      desk_opt_in: "WhatsApp accepté au guichet le %{date}"
     sidebar:
       search: "Rechercher dans tous les messages"
       new: "Écrire un message"
@@ -225,12 +226,13 @@ fr:
       format: "Format attendu : 06 22 33 44 55 ou +33 6 22 33 44 55"
       remove: "Supprimer le contact"
       whatsapp_name: "Nom affiché sur WhatsApp : « %{name} ». Vérifiez-le avec la personne."
-    whatsapp_fields:
-      legend: "WhatsApp"
-      desk_opt_in: "Accepte de recevoir nos messages sur WhatsApp"
-      desk_opt_in_hint: "À cocher seulement au guichet, avec la personne, après le lui avoir demandé."
-      stopped: "Ne plus écrire à cette personne sur WhatsApp"
-      stopped_hint: "Nos messages partiront par SMS. La personne peut toujours nous écrire sur WhatsApp ; vous lirez ses messages, et pourrez lui répondre sur WhatsApp pendant 24 heures."
+    channel:
+      legend: "Canal privilégié"
+      default: "Par défaut (%{channel})"
+      whatsapp: "WhatsApp"
+      sms: "SMS"
+      saved: "Enregistré"
+      hint: "Choisissez WhatsApp avec l’accord de la personne."
     create:
       success: "Conversation et fiche contact créées."
     update:
@@ -294,6 +296,8 @@ fr:
     form:
       create: "Créer l’équipe"
       save_error: "L’équipe n’a pas pu être enregistrée."
+      default_channel: "Canal par défaut"
+      default_channel_hint: "Le canal des personnes dont la fiche indique « Par défaut ». Une personne qui vous écrit sur WhatsApp reçoit votre réponse sur WhatsApp pendant les 24 heures qui suivent son message."
     edit:
       back: "Liste des équipes"
       edit: "Informations"

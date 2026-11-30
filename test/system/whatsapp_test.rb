@@ -43,4 +43,23 @@ class WhatsappTest < ApplicationSystemTestCase
     assert_no_selector "label.MessageForm__attach-btn"
     assert_selector "button.MessageForm__attach-btn[disabled]"
   end
+
+  # « Canal privilégié » changes in one click on the contact's page, without
+  # opening the form, and the page says it is saved.
+  test "an agent chooses the person's channel in one click" do
+    line = create(:phone_line, whatsapp_phone_number_id: "1065")
+    @team.update!(phone_line: line, default_channel: "whatsapp")
+    contact = create(:contact, team: @team, name: "Samira Haddad", phone: "+33639980041")
+    contact.find_or_create_conversation!
+
+    visit team_contact_url(@team, contact)
+
+    assert_selector ".ChannelChoice__option[aria-pressed=true]", text: "Par défaut (WhatsApp)"
+    assert_text "Choisissez WhatsApp avec l’accord de la personne."
+    click_on "SMS"
+
+    assert_selector ".ChannelChoice__option[aria-pressed=true]", text: "SMS"
+    assert_selector ".ChannelChoice__saved", text: "Enregistré"
+    assert_equal "sms", contact.reload.preferred_channel
+  end
 end

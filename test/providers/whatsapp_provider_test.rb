@@ -165,24 +165,6 @@ class WhatsappProviderTest < ActiveSupport::TestCase
     assert_not @conversation.reload.read
   end
 
-  test "a stop committed before the send wins: the message goes by SMS" do
-    @recipient.stop!(by: create(:user))
-
-    result = submit
-
-    assert_equal :walled, result.outcome
-    assert_equal :stopped, result.reason
-    assert_empty @client.calls
-    assert @message.reload.sms_channel?
-  end
-
-  test "a stop committed while Meta holds the request does not recall the message" do
-    result = submit { WhatsappRecipient.find(@recipient.id).stop!(by: create(:user)) }
-
-    assert_equal :accepted, result.outcome
-    assert @recipient.reload.stopped?
-  end
-
   test "a window that closed before the send: SMS, and Meta is never called" do
     @recipient.update!(last_inbound_at: 25.hours.ago)
 
@@ -216,6 +198,7 @@ class WhatsappProviderTest < ActiveSupport::TestCase
 
     setup do
       @conversation = whatsapp_conversation(wrote: 3.days.ago)
+      @contact.update!(preferred_channel: "whatsapp")
       @template = create(:whatsapp_template, whatsapp_business_account_id: "WABA", name: "rappel_rdv", status: "approved")
     end
 
@@ -287,11 +270,28 @@ class WhatsappProviderTest < ActiveSupport::TestCase
       end
     end
 
-    test "a stopped person gets no paid send, and it costs nothing" do
-      @recipient.stop!(by: create(:user))
+    test "never starts on WhatsApp with a person whose channel is SMS, and it costs nothing" do
+      @contact.update!(preferred_channel: "sms")
 
-      assert_equal :stopped, submit_template.reason
+      result = submit_template
+      assert_equal :sms_preferred, result.reason
+      assert_empty @client.calls
       assert_equal 0, WhatsappSpend.where(phone_line: @line).sum(:cents)
+    end
+
+    test "a paid send follows the team's default when the person has no channel of their own" do
+      @contact.update!(preferred_channel: nil)
+      assert_equal :sms_preferred, submit_template.reason, "teams start on SMS unless said otherwise"
+
+      @contact.team.update!(default_channel: "whatsapp")
+      assert_equal :accepted, submit_template.outcome
+    end
+
+    test "a choice of SMS committed while the reminder waits wins over the one it was created under" do
+      message = reminder
+      Contact.where(id: @contact.id).update_all(preferred_channel: "sms")
+
+      assert_equal :sms_preferred, submit_template(message).reason
     end
 
     test "the kill switch spends nothing" do

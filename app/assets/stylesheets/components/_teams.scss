@@ -74,3 +74,16 @@
 .TeamForm__textarea {
   height: auto;
 }
+.TeamForm__choice {
+  margin-bottom: .4rem;
+
+  label {
+    margin-left: .4rem;
+  }
+}
+
+.TeamForm__hint {
+  margin: .4rem 0 0;
+  font-size: .85rem;
+  color: var(--text-format);
+}

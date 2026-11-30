@@ -48,8 +48,7 @@ module WhatsappSends
   def whatsapp_conversation(wrote: 1.hour.ago, line: nil, sms_refused: false)
     @line = line || whatsapp_line
     team = create(:team, phone_line: @line)
-    @recipient = create(:whatsapp_recipient, phone_line: @line, phone: "+33639980041", last_inbound_at: wrote,
-      opted_in_at: wrote, opt_in_source: wrote && "message")
+    @recipient = create(:whatsapp_recipient, phone_line: @line, phone: "+33639980041", last_inbound_at: wrote)
     @contact = create(:contact, team:, phone: "+33639980041", whatsapp_recipient: @recipient,
       sms_refused_at: (Time.current if sms_refused))
     @contact.find_or_create_conversation!

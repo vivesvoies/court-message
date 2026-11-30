@@ -12,7 +12,7 @@
 #
 # The person's WhatsApp facts (WhatsappRecipient) are recorded first, under
 # their row lock, whatever the outcome: their message opens the 24-hour
-# window and, the first time, is their agreement to hear from us there.
+# window.
 # Nothing is ever sent back.
 #
 # A photo, voice note or PDF: the bubble says what came (« Photo en cours de

@@ -106,8 +106,8 @@ class PhoneLine < ApplicationRecord
     line if line&.whatsapp_usable?
   end
 
-  # The same line whether or not it may send now: what agents record about
-  # a person there (a stop, an agreement) holds through a pause.
+  # The same line whether or not it may send now: a contact's « Canal
+  # privilégié » and what is known about the person hold through a pause.
   def self.with_whatsapp_for(team)
     line = team&.phone_line || default_line
     line if line&.whatsapp?

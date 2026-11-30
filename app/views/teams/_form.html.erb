@@ -14,6 +14,20 @@
       <%= form.text_area :address, class: "TeamForm__textarea cm-input", rows: 4 %>
     </div>
 
+    <%# Only where the team's line has WhatsApp: elsewhere everything goes by SMS. %>
+    <% if PhoneLine.with_whatsapp_for(team) %>
+      <div class="cm-fieldset__element TeamForm__channel" role="radiogroup" aria-labelledby="team_default_channel_label">
+        <p class="cm-label" id="team_default_channel_label"><%= t("teams.form.default_channel") %></p>
+        <% Team::CHANNELS.each do |channel| %>
+          <div class="TeamForm__choice">
+            <%= form.radio_button :default_channel, channel %>
+            <%= form.label :default_channel, t("contacts.channel.#{channel}"), value: channel %>
+          </div>
+        <% end %>
+        <p class="TeamForm__hint"><%= t("teams.form.default_channel_hint") %></p>
+      </div>
+    <% end %>
+
   </fieldset>
   <div class="TeamEdit__actions">
     <%= button_tag t(:update), type: 'submit', class: "cm-btn cm-btn--validate cm-btn--icon-left cm-icon-checkmark" %>

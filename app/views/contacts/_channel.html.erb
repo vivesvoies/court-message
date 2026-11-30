@@ -1,0 +1,27 @@
+<%# Locals: contact, saved (true right after a click). « Canal privilégié »,
+    chosen in one click without opening the form: each choice is its own
+    small form, so it works without JavaScript and on a phone. Shown only
+    where the team's line has WhatsApp. Nothing checks an agreement behind
+    it (operator's decision, 2026-11-30). %>
+<% team = @team || contact.team %>
+<% if PhoneLine.with_whatsapp_for(team) && !contact.unidentified? %>
+  <%= tag.div id: dom_id(contact, :channel), class: "cm-fieldset__element ChannelChoice" do %>
+    <p class="cm-label" id="<%= dom_id(contact, :channel_label) %>"><%= t("contacts.channel.legend") %></p>
+    <div class="ChannelChoice__options" role="group" aria-labelledby="<%= dom_id(contact, :channel_label) %>">
+      <% [ [ nil, t("contacts.channel.default", channel: t("contacts.channel.#{team.default_channel}")) ],
+           [ "whatsapp", t("contacts.channel.whatsapp") ],
+           [ "sms", t("contacts.channel.sms") ] ].each do |value, label| %>
+        <% current = contact.preferred_channel == value %>
+        <%= button_to label, channel_team_contact_path(team, contact), method: :patch,
+              params: { preferred_channel: value.to_s },
+              class: [ "ChannelChoice__option", ("ChannelChoice__option--current" if current) ],
+              aria: { pressed: current },
+              form: { class: "ChannelChoice__form", data: { turbo_stream: true } } %>
+      <% end %>
+      <% if local_assigns[:saved] %>
+        <span class="ChannelChoice__saved" role="status"><%= t("contacts.channel.saved") %></span>
+      <% end %>
+    </div>
+    <p class="ChannelChoice__hint"><%= t("contacts.channel.hint") %></p>
+  <% end %>
+<% end %>

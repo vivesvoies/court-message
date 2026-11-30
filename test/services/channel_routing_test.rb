@@ -25,13 +25,47 @@ class ChannelRoutingTest < ActiveSupport::TestCase
     assert decide(conversation).sms?
   end
 
-  test "SMS for a person we were asked to stop writing to on WhatsApp, until they write again" do
+  test "inside the window we answer on WhatsApp, whatever the person's channel" do
     conversation = whatsapp_conversation(wrote: 1.hour.ago)
-    @recipient.stop!(by: create(:user))
-    assert decide(conversation).sms?
+    @contact.update!(preferred_channel: "sms")
 
-    @recipient.update!(last_inbound_at: 1.minute.from_now)
-    assert decide(conversation).whatsapp?, "they wrote after the stop: replies are allowed"
+    assert decide(conversation).whatsapp?, "we answer where they wrote"
+  end
+
+  test "outside the window free text goes by SMS, even for a person whose channel is WhatsApp" do
+    conversation = whatsapp_conversation(wrote: 2.days.ago)
+    @contact.update!(preferred_channel: "whatsapp")
+
+    assert decide(conversation).sms?
+  end
+
+  test "starts on WhatsApp for a person whose channel, or whose team's default, is WhatsApp" do
+    conversation = whatsapp_conversation(wrote: nil)
+    routing = -> { ChannelRouting.new(Message.new(conversation: Conversation.find(conversation.id))) }
+    assert_not routing.call.starts_on_whatsapp?, "teams start on SMS unless said otherwise"
+
+    @contact.team.update!(default_channel: "whatsapp")
+    assert routing.call.starts_on_whatsapp?
+
+    @contact.update!(preferred_channel: "sms")
+    assert_not routing.call.starts_on_whatsapp?, "the person's channel wins over the team's"
+
+    @contact.update!(preferred_channel: "whatsapp")
+    @contact.team.update!(default_channel: "sms")
+    assert routing.call.starts_on_whatsapp?
+  end
+
+  test "never starts on WhatsApp where WhatsApp found no account on the number, or the line has none" do
+    conversation = whatsapp_conversation(wrote: nil)
+    @contact.update!(preferred_channel: "whatsapp")
+    routing = -> { ChannelRouting.new(Message.new(conversation: Conversation.find(conversation.id))) }
+
+    @recipient.update!(unreachable_at: Time.current)
+    assert_not routing.call.starts_on_whatsapp?
+
+    @recipient.update!(unreachable_at: nil)
+    @line.update!(whatsapp_paused_at: Time.current)
+    assert_not routing.call.starts_on_whatsapp?
   end
 
   test "SMS when the line has no WhatsApp, or Meta switched it off" do
