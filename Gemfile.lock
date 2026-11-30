@@ -167,7 +167,6 @@ GEM
     faker (3.6.1)
       i18n (>= 1.8.11, < 2)
     ffi (1.17.4-aarch64-linux-gnu)
-    ffi (1.17.4-arm64-darwin)
     ffi (1.17.4-x86_64-linux-gnu)
     fugit (1.14.0)
       et-orbi (~> 1.4)
@@ -247,8 +246,6 @@ GEM
     nio4r (2.7.5)
     nokogiri (1.19.7-aarch64-linux-gnu)
       racc (~> 1.4)
-    nokogiri (1.19.7-arm64-darwin)
-      racc (~> 1.4)
     nokogiri (1.19.7-x86_64-linux-gnu)
       racc (~> 1.4)
     orm_adapter (0.5.0)
@@ -259,7 +256,6 @@ GEM
       ast (~> 2.4.1)
       racc
     pg (1.6.3-aarch64-linux)
-    pg (1.6.3-arm64-darwin)
     pg (1.6.3-x86_64-linux)
     phonelib (0.10.17)
     phony (3.0.3)
@@ -468,7 +464,6 @@ GEM
 
 PLATFORMS
   aarch64-linux
-  arm64-darwin-24
   x86_64-linux
 
 DEPENDENCIES
