@@ -172,7 +172,7 @@ module WhatsappKnock
   # still lands on it. Call with the attempt locked.
   def self.settle_lost!(attempt)
     return unless attempt&.kind == "knock" && attempt.pending?
-    return if Message.held.exists?(["provider_info->'held'->>'knock_attempt_id' = ?", attempt.id.to_s])
+    return if Message.held.where("provider_info->'held'->>'knock_attempt_id' = ?", attempt.id.to_s).exists?
 
     attempt.update!(status: "abandoned")
   end
