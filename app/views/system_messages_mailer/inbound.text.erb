@@ -1,4 +1,9 @@
-<%= @reason == :not_a_person ? "Un SMS d’un expéditeur qui n’est pas une personne" : "Un SMS d’un numéro inconnu, sur une ligne sans équipe de réception" %> :
+<% kind = @whatsapp ? "Un message WhatsApp" : "Un SMS" -%>
+<%= case @reason
+    when :not_a_person then "#{kind} d’un expéditeur qui n’est pas une personne"
+    when :no_number then "#{kind} d’une personne qui n’affiche pas son numéro (nom d’utilisateur WhatsApp), inconnue de toutes les équipes"
+    else "#{kind} d’un numéro inconnu, sur une ligne sans équipe de réception"
+    end %> :
 
 De : <%= @sender %>
 Reçu sur : <%= @line_phone || "ligne inconnue" %>
