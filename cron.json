@@ -13,6 +13,9 @@
       "command": "41 3 * * * bundle exec rake whatsapp:purge_events"
     },
     {
+      "command": "53 3 * * * bundle exec rake whatsapp:purge_media"
+    },
+    {
       "command": "*/10 * * * * bundle exec rake sms_gateway:failover"
     },
     {

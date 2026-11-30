@@ -15,4 +15,10 @@ namespace :whatsapp do
     counts = WhatsappMediaFetch.sweep!
     puts "whatsapp: media #{counts.map { |outcome, count| "#{outcome} #{count}" }.join(', ').presence || 'none pending'}"
   end
+
+  desc "Delete files older than 3 months, and files attached to nothing (run from cron)"
+  task purge_media: :environment do
+    results = MediaRetention.purge!
+    puts "media: #{results[:deleted]} file(s) deleted after 3 months, #{results[:orphans]} unattached file(s) deleted"
+  end
 end
