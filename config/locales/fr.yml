@@ -347,6 +347,7 @@ fr:
     templates_list:
       my_templates: "Mes modèles"
       new_template: "Nouveau modèle"
+      read: "Lu"
     create:
       success: "Nouveau template enregistré."
     send_by_sms: "Envoyer par SMS"
