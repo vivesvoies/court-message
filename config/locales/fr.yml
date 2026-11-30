@@ -171,6 +171,11 @@ fr:
       mark_as_unread: "Marquer comme non lu"
       reply_before: "À répondre avant %{time}"
       tomorrow_at: "demain %{time}"
+    reach:
+      sms_refused: "Nos SMS n’arrivent pas chez cette personne"
+      stopped: "Ne plus lui écrire sur WhatsApp"
+      unreachable: "Pas de WhatsApp sur ce numéro pour l’instant"
+      desk_opt_in: "WhatsApp accepté au guichet le %{date}"
     sidebar:
       search: "Rechercher dans tous les messages"
       new: "Écrire un message"
@@ -218,6 +223,12 @@ fr:
       format: "Format attendu : 06 22 33 44 55 ou +33 6 22 33 44 55"
       remove: "Supprimer le contact"
       whatsapp_name: "Nom affiché sur WhatsApp : « %{name} ». Vérifiez-le avec la personne."
+    whatsapp_fields:
+      legend: "WhatsApp"
+      desk_opt_in: "Accepte de recevoir nos messages sur WhatsApp"
+      desk_opt_in_hint: "À cocher seulement au guichet, avec la personne, après lui avoir demandé."
+      stopped: "Ne plus écrire à cette personne sur WhatsApp"
+      stopped_hint: "Nos messages partiront par SMS. La personne peut toujours nous écrire sur WhatsApp ; vous lirez ses messages."
     create:
       success: "Conversation et fiche contact créées."
     update:
@@ -324,6 +335,9 @@ fr:
       photo: "Prendre une photo"
       audio: "Enregistrer un message audio"
       send: "Envoyer"
+      send_anyway: "Envoyer quand même"
+      channel_whatsapp: "WhatsApp"
+      channel_sms: "SMS"
     status:
       inbound: "Reçu"
       undeliverable: &message_error "Message non distribué"
@@ -333,11 +347,15 @@ fr:
       submitted: "Envoi en cours…"
       unconfirmed: "Envoi non confirmé"
       delivered: "Envoyé"
+      read: "Lu"
     retry: "↺ Réessayer"
+    send_by_sms: "Envoyer par SMS"
+    blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne."
+    may_have_gone: "Ce message est peut-être déjà parti."
+    may_still_arrive: "Le message WhatsApp pourra encore arriver."
+    fell_back: "WhatsApp n’a pas pu remettre ce message : il est parti par SMS."
+    arrived_too: "Arrivé aussi sur WhatsApp à %{time}."
 
-      send_anyway: "Envoyer quand même"
-      channel_whatsapp: "WhatsApp"
-      channel_sms: "SMS"
   invitations:
     notice:
       user_add_to_team: "Le membre a été ajouté à votre équipe"
@@ -347,15 +365,8 @@ fr:
     templates_list:
       my_templates: "Mes modèles"
       new_template: "Nouveau modèle"
-      read: "Lu"
     create:
       success: "Nouveau template enregistré."
-    send_by_sms: "Envoyer par SMS"
-    blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne."
-    may_have_gone: "Ce message est peut-être déjà parti."
-    may_still_arrive: "Le message WhatsApp pourra encore arriver."
-    fell_back: "WhatsApp n’a pas pu remettre ce message : il est parti par SMS."
-    arrived_too: "Arrivé aussi sur WhatsApp à %{time}."
       not_blank: "Impossible de crée un modèle vide"
     update:
       template_updated: ""

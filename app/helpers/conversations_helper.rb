@@ -22,6 +22,25 @@ module ConversationsHelper
       data: { controller: "expiry", expiry_at_value: ends_at.iso8601 })
   end
 
+  # Descriptive notes under the conversation's title: what is known about
+  # reaching the person, never an order. « Nos SMS n’arrivent pas chez cette
+  # personne », « WhatsApp accepté au guichet le 30 novembre »…
+  def contact_reach_notes(conversation)
+    contact = conversation.contact
+    notes = []
+    notes << t("conversations.reach.sms_refused") if contact.sms_refused?
+
+    recipient = WhatsappRecipient.for_contact(contact, PhoneLine.with_whatsapp_for(conversation.team))
+    if recipient&.stopped?
+      notes << t("conversations.reach.stopped")
+    elsif recipient&.unreachable?
+      notes << t("conversations.reach.unreachable")
+    elsif recipient&.desk_opt_in?
+      notes << t("conversations.reach.desk_opt_in", date: l(recipient.opted_in_at.to_date, format: "%-d %B"))
+    end
+    notes
+  end
+
   def last_message_class_for(conversation)
     direction = conversation.last_message&.direction
     direction ? "Conversation__sub--#{direction}" : "Conversation__sub--empty"

@@ -112,3 +112,9 @@
     overflow-anchor: auto;
   }
 }
+// What is known about reaching the person, under the title.
+.ConversationDetail__notes {
+  margin: .1rem 0 0;
+  font-size: .85rem;
+  color: var(--text-secondary);
+}
