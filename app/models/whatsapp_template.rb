@@ -32,6 +32,9 @@ class WhatsappTemplate < ApplicationRecord
   # Meta's review and enforcement states, lowercased.
   STATUSES = %w[pending approved rejected paused disabled].freeze
 
+  # A template that messages went with stays: they point at it.
+  has_many :messages, dependent: :restrict_with_error
+
   validates :name, presence: true, uniqueness: { scope: :language }
   validates :language, presence: true
   validates :variant, presence: true

@@ -2,20 +2,24 @@
 #
 # Table name: messages
 #
-#  id              :bigint           not null, primary key
-#  channel         :string           default("sms"), not null
-#  channel_pinned  :boolean          default(FALSE), not null
-#  claimed_at      :datetime
-#  content         :string
-#  outbound_uuid   :uuid
-#  provider_info   :jsonb
-#  sender_type     :string           not null
-#  status          :enum             default("unsent"), not null
-#  created_at      :datetime         not null
-#  updated_at      :datetime         not null
-#  conversation_id :bigint           not null
-#  phone_line_id   :bigint
-#  sender_id       :bigint           not null
+#  id                   :bigint           not null, primary key
+#  channel              :string           default("sms"), not null
+#  channel_pinned       :boolean          default(FALSE), not null
+#  claimed_at           :datetime
+#  content              :string
+#  event_at             :datetime
+#  fields               :jsonb
+#  outbound_uuid        :uuid
+#  provider_info        :jsonb
+#  sender_type          :string           not null
+#  status               :enum             default("unsent"), not null
+#  created_at           :datetime         not null
+#  updated_at           :datetime         not null
+#  conversation_id      :bigint           not null
+#  phone_line_id        :bigint
+#  provider_message_id  :string
+#  sender_id            :bigint           not null
+#  whatsapp_template_id :bigint
 #
 # Indexes
 #
@@ -23,13 +27,16 @@
 #  index_messages_on_modem_message_id      (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
 #  index_messages_on_outbound_uuid         (outbound_uuid)
 #  index_messages_on_phone_line_id         (phone_line_id)
+#  index_messages_on_provider_message_id   (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
 #  index_messages_on_sender                (sender_type,sender_id)
 #  index_messages_on_unsent_sms_claimable  (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
+#  index_messages_on_whatsapp_template_id  (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (conversation_id => conversations.id)
 #  fk_rails_...  (phone_line_id => phone_lines.id)
+#  fk_rails_...  (whatsapp_template_id => whatsapp_templates.id)
 #
 class Message < ApplicationRecord
   enum :status, {
@@ -55,6 +62,11 @@ class Message < ApplicationRecord
   belongs_to :conversation, touch: true
   belongs_to :sender, polymorphic: true
   belongs_to :phone_line, optional: true
+  # The Meta template a WhatsApp message went with, when it opened the
+  # conversation. `fields` holds the modèle's values and `event_at` the
+  # appointment's start: the text can be rendered again for an SMS, and the
+  # appointment bounds how long the reminder may wait on WhatsApp.
+  belongs_to :whatsapp_template, optional: true
   delegate :team, to: :conversation
   after_create :associate_user_with_conversation
   after_save :update_conversation_last_message, if: :saved_change_to_conversation_id?
