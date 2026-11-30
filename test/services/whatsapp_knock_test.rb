@@ -463,6 +463,17 @@ class WhatsappKnockTest < ActiveSupport::TestCase
     assert second.reload.held?
   end
 
+  test "a knock nobody tapped for a day no longer waits: a new message knocks again, with its own subject" do
+    first = held_message(@conversation)
+    knock!(first)
+    travel 25.hours
+
+    second = held_message(@conversation, subject: "votre rendez-vous")
+    assert_equal :accepted, knock!(second).outcome
+    assert_equal "votre rendez-vous", @client.calls.sole[:payload][:template][:components].first[:parameters].first[:text]
+    assert_not second.knock_untapped?
+  end
+
   test "a held message whose knock never left goes by SMS after 10 minutes" do
     message = held_message(@conversation)
 

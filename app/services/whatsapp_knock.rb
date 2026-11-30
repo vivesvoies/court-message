@@ -92,10 +92,13 @@ module WhatsappKnock
   end
 
   # The knock still waiting for this person, which a new held message joins.
-  # Read under the person's lock.
-  def self.waiting_attempt(recipient, except:)
+  # Read under the person's lock. A knock nobody tapped for a day no longer
+  # waits: the new message knocks again, with its own subject (the cap per
+  # person still applies).
+  def self.waiting_attempt(recipient, except:, now: Time.current)
     ids = held_for(recipient).where.not(id: except.id).filter_map(&:knock_attempt_id)
-    MessageAttempt.where(id: ids, kind: "knock").where.not(status: STOPPED_STATUSES).order(:id).first
+    MessageAttempt.where(id: ids, kind: "knock", created_at: (now - UNTAPPED_AFTER)..)
+      .where.not(status: STOPPED_STATUSES).order(:id).first
   end
 
   # Records on the held message the knock it waits behind.
