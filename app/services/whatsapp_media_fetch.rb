@@ -31,8 +31,13 @@ class WhatsappMediaFetch
 
   def self.sweep!(now: Time.current)
     counts = Hash.new(0)
-    Message.whatsapp_channel.media_pending.where(created_at: ..SWEEP_AFTER.ago).order(:created_at).find_each do |message|
+    Message.whatsapp_channel.media_pending.where(created_at: ..SWEEP_AFTER.ago).find_each do |message|
       counts[new(message).call(now:)] += 1
+    rescue StandardError => e
+      # One message's trouble never holds up the others'.
+      Rails.logger.error("WhatsApp media sweep failed for message #{message.id}: #{e.class}")
+      Sentry.capture_message("WhatsApp media sweep failed", level: :error, extra: { message_id: message.id, error: e.class.name })
+      counts[:error] += 1
     end
     counts
   end
@@ -67,6 +72,10 @@ class WhatsappMediaFetch
       @outcome = attach(file, type, kind)
     end
     @outcome
+  rescue StandardError => e
+    # Storage trouble (a bucket down), or a bug: kept on the row, tried
+    # again later, reported after an hour by the health check.
+    @outcome = retry_later(e.class.name)
   end
 
   private

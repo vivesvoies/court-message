@@ -172,9 +172,18 @@ class WhatsappInboundMessage
   def forward(reason)
     SystemMessagesMailer.inbound(
       sender: phone ? PhonyRails.normalize_number(phone) : (@profile&.dig("profile", "name") || bsuid).to_s,
-      text: content, reason:, line_phone: @line.phone, received_at: sent_at.iso8601, channel: "whatsapp"
+      text: forwarded_text, reason:, line_phone: @line.phone, received_at: sent_at.iso8601, channel: "whatsapp"
     ).deliver_now
     :forwarded
+  end
+
+  # A file is not fetched for a message no team receives: the email says
+  # so, with Meta's id, which support can still fetch for 7 days.
+  def forwarded_text
+    return content unless media_status == "pending"
+
+    "Fichier reçu (#{type}), non récupéré : aucune équipe ne reçoit ce message. " \
+      "Identifiant Meta #{@item.dig(type, 'id')}, valable 7 jours.#{" Légende : « #{caption} »" if caption.present?}"
   end
 
   # A number or BSUID change. Never applied by itself (a number may now be
