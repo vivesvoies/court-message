@@ -40,11 +40,23 @@ module MessagesHelper
     end
   end
 
-  # Whether the composer opens on the team's modèles: the WhatsApp window
-  # is closed and we start with this person on WhatsApp, so a reminder is
-  # what can reach them there.
-  def composer_opens_on_modeles?(conversation, route, team_templates)
-    return false if route.whatsapp? || team_templates.none?(&:reminder?)
+  # The knock free text may wait behind (« par WhatsApp »), when the
+  # window is closed and the person can get one, else nil.
+  def composer_knock(conversation, route)
+    return nil if route.whatsapp?
+
+    routing = ChannelRouting.new(Message.new(conversation:))
+    routing.knock_template if routing.knock_available?
+  end
+
+  # Whether the composer opens on the team's modèles and the ways to send
+  # free text: the WhatsApp window is closed and we start with this person
+  # on WhatsApp, so a reminder, or free words behind a knock, is what can
+  # reach them there.
+  def composer_opens_on_modeles?(conversation, route, team_templates, knock: nil)
+    return false if route.whatsapp?
+    return true if knock
+    return false if team_templates.none?(&:reminder?)
 
     ChannelRouting.new(Message.new(conversation:)).starts_on_whatsapp?
   end

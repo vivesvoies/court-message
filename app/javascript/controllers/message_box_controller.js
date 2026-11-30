@@ -16,10 +16,16 @@ import { count } from "sms-length";
 // (`reminderChannel`). « Texte libre » brings the text box back. The
 // composer opens on the list when the person's WhatsApp window is closed
 // and we start with them on WhatsApp.
+//
+// The list then offers free text « par SMS » and « par WhatsApp »: the
+// latter (`knock` mode) is the text box with a subject (`knock`, whose
+// fields are sent only in that mode) and its own channel line
+// (`knockChannel`): the words wait for the person to tap a button.
 export default class extends Controller {
   static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway",
     "file", "attach", "attachOff", "fileChosen", "fileName", "token",
-    "picker", "reminderFrame", "reminderChannel", "preview", "dateChip", "dateInput", "modeleButton"];
+    "picker", "reminderFrame", "reminderChannel", "preview", "dateChip", "dateInput", "modeleButton",
+    "knock", "knockChannel"];
 
   connect() {
     this.openOnModeles = this.hasPickerTarget && !this.pickerTarget.hidden
@@ -52,6 +58,18 @@ export default class extends Controller {
     this.textareaTarget.focus()
   }
 
+  // « par WhatsApp »: free words behind a knock.
+  knockText() {
+    this.clearReminder()
+    this.mode = "knock"
+    this.showMode()
+    this.textareaTarget.focus()
+  }
+
+  get writing() {
+    return this.mode === "free" || this.mode === "knock"
+  }
+
   // The form's inputs leave with it: a free text never carries a modèle.
   clearReminder() {
     if (!this.hasReminderFrameTarget) return
@@ -61,14 +79,21 @@ export default class extends Controller {
 
   showMode() {
     const free = this.mode === "free"
+    const knock = this.mode === "knock"
     if (this.hasPickerTarget) this.pickerTarget.hidden = this.mode !== "picker"
     if (this.hasTextareaTarget) {
-      this.textareaTarget.hidden = !free
-      this.textareaTarget.disabled = !free
+      this.textareaTarget.hidden = !this.writing
+      this.textareaTarget.disabled = !this.writing
+    }
+    if (this.hasKnockTarget) {
+      this.knockTarget.hidden = !knock
+      this.knockTarget.querySelectorAll("input, select").forEach(field => { field.disabled = !knock })
     }
     if (this.hasChannelTarget) this.channelTarget.hidden = !free
+    if (this.hasKnockChannelTarget) this.knockChannelTarget.hidden = !knock
     if (this.hasCounterTarget) this.counterTarget.hidden = !free
     if (free && this.hasChannelTarget) this.applyState(this.channelTarget.dataset.state)
+    else if (knock) this.applyState("knock")
     else if (this.mode === "picker") this.applyState("picker")
   }
 
@@ -109,9 +134,10 @@ export default class extends Controller {
   // SMS stop reaching them. The window just opened on the list of modèles:
   // free text goes on WhatsApp now, so the text box comes back.
   channelTargetConnected(channel) {
-    if (this.mode === "picker" && channel.dataset.state === "whatsapp") this.mode = "free"
+    if ((this.mode === "picker" || this.mode === "knock") && channel.dataset.state === "whatsapp") this.mode = "free"
     if (this.mode === "free" || this.mode === undefined) this.applyState(channel.dataset.state)
     else channel.hidden = true
+    if (this.mode === "free" && this.hasKnockTarget && !this.knockTarget.hidden) this.showMode()
     if (this.mode === "free" && this.hasTextareaTarget && this.textareaTarget.hidden) this.showMode()
     clearTimeout(this.switchTimer)
     const at = Date.parse(channel.dataset.switchAt)
@@ -130,6 +156,7 @@ export default class extends Controller {
   }
 
   // "picker": nothing to send until a modèle or « Texte libre » is chosen.
+  // "knock": on WhatsApp, behind a knock, without a file.
   applyState(state) {
     this.state = state
     const free = this.mode === "free"
@@ -156,7 +183,7 @@ export default class extends Controller {
     if (this.mode === "modele") return this.schedulePreview()
     if (!this.hasTextareaTarget) return
     const stats = count(this.textareaTarget.value);
-    const sms = this.state !== "whatsapp"
+    const sms = this.state !== "whatsapp" && this.state !== "knock"
     if (this.hasCounterTarget) this.counterTarget.innerHTML = sms ? this._formatStats(stats) : "";
     if (this.hasSegmentsTarget) this.segmentsTarget.textContent = stats.messages > 0 ? ` · ${stats.messages} SMS` : "";
   }
@@ -167,7 +194,7 @@ export default class extends Controller {
       this.fileChosen();
       this.renewToken();
       // A reminder sent: back to where the composer opened.
-      if (this.mode === "modele") {
+      if (this.mode === "modele" || this.mode === "knock") {
         this.clearReminder()
         this.mode = this.openOnModeles ? "picker" : "free"
         this.showMode()
