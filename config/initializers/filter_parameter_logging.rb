@@ -6,3 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn
 ]
+
+# A WhatsApp webhook's body (Webhooks::WhatsappController): people's messages,
+# names and numbers.
+Rails.application.config.filter_parameters += [ /\Aentry\z/ ]
