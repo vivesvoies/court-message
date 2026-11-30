@@ -15,13 +15,15 @@
 # window and, the first time, is their agreement to hear from us there.
 # Nothing is ever sent back.
 #
-# Media are not fetched yet: the bubble says what came (« Photo en cours de
-# réception… ») and provider_info keeps the media id for the fetch.
+# A photo, voice note or PDF: the bubble says what came (« Photo en cours de
+# réception… »), the message is `media_pending` with Meta's media id in
+# provider_info["media"], and WhatsappMediaFetchJob is asked, once the item
+# is committed, to fetch the file. If the job never runs, the cron sweep
+# (WhatsappMediaFetch.sweep!) fetches it.
 class WhatsappInboundMessage
   # What the thread shows for each type, the text aside. The person's own
   # words (a caption, a button's label) come after it.
   PLACEHOLDERS = {
-    "image" => "Photo en cours de réception…",
     "sticker" => "Message d’un type non pris en charge (autocollant).",
     "location" => "Message d’un type non pris en charge (position).",
     "contacts" => "Message d’un type non pris en charge (fiche contact).",
@@ -68,9 +70,7 @@ class WhatsappInboundMessage
     when "text" then @item.dig("text", "body").to_s.presence || UNSUPPORTED
     when "button" then @item.dig("button", "text").presence || UNSUPPORTED
     when "interactive" then interactive_reply_title || UNSUPPORTED
-    when "image" then with_caption(PLACEHOLDERS["image"])
-    when "audio" then @item.dig("audio", "voice") == false ? "Fichier audio en cours de réception…" : "Message vocal en cours de réception…"
-    when "document" then document
+    when "image", "audio", "document" then WhatsappMedia.content(WhatsappMedia.label(type, media_status, **media_words), caption)
     when "video" then with_caption(self.class.file_refused("vidéo"))
     else PLACEHOLDERS.fetch(type, UNSUPPORTED)
     end
@@ -104,18 +104,33 @@ class WhatsappInboundMessage
   end
 
   def with_caption(text)
-    caption = @item.dig(type, "caption").to_s.strip
-    # Non-breaking spaces: the bubble never wraps before the colon or inside « ».
-    caption.present? ? "#{text} Légende\u00a0: «\u00a0#{caption}\u00a0»" : text
+    WhatsappMedia.content(text, caption)
   end
 
-  def document
-    filename = @item.dig("document", "filename").to_s.strip
-    if @item.dig("document", "mime_type") == "application/pdf"
-      with_caption(filename.present? ? "Document\u00a0: #{filename}" : "Document PDF en cours de réception…")
-    else
-      with_caption(filename.present? ? self.class.file_refused(filename) : self.class.file_refused)
-    end
+  def caption = @item.dig(type, "caption").to_s.strip
+
+  def media_words
+    { voice: @item.dig("audio", "voice") != false, filename: (@item.dig("document", "filename").to_s.strip.presence if type == "document") }
+  end
+
+  # Photos and voice notes are fetched; a document only if the person's
+  # phone calls it a PDF or a photo (the bytes decide after the fetch).
+  # Any other file is refused at once.
+  def media_status
+    return nil unless %w[image audio document].include?(type)
+    return "pending" unless type == "document"
+
+    mime = @item.dig("document", "mime_type").to_s
+    mime == "application/pdf" || WhatsappMedia::RECEIVED_TYPES[mime] == "image" ? "pending" : "refused"
+  end
+
+  def media_provider_info
+    return {} unless media_status
+
+    words = media_words
+    { "media" => { "id" => @item.dig(type, "id").to_s.presence, "kind" => type, "caption" => caption.presence,
+                   "filename" => words[:filename], "voice" => (false if type == "audio" && !words[:voice]),
+                   "sha256" => @item.dig(type, "sha256").presence }.compact }
   end
 
   def save(contact, recipient, wamid)
@@ -126,8 +141,19 @@ class WhatsappInboundMessage
     conversation = contact.find_or_create_conversation!
     @message = Message.create!(
       sender: contact, conversation:, content:, status: :inbound, channel: :whatsapp,
-      phone_line: @line, provider_message_id: wamid, provider_info: provider_info
+      phone_line: @line, provider_message_id: wamid, provider_info: provider_info, media_status:
     )
+    if @message.media_pending?
+      id = @message.id
+      # A nudge after the commit: the row is the truth, and the sweep fetches
+      # what a job never got to.
+      ActiveRecord.after_all_transactions_commit do
+        WhatsappMediaFetchJob.perform_later(id)
+      rescue StandardError => e
+        # The message is saved: the sweep fetches its file within 10 minutes.
+        Rails.logger.warn("WhatsApp media fetch not queued for message #{id}: #{e.class}")
+      end
+    end
     conversation.mark_as_unread!
     # Their message opens the window: the composer now says « WhatsApp ».
     conversation.broadcast_composer_channel
@@ -138,7 +164,7 @@ class WhatsappInboundMessage
   # answers (context.id) and its button's payload, the media id to fetch.
   def provider_info
     { "channel" => "whatsapp", "timestamp" => sent_at.iso8601, "type" => type,
-      "message" => @item.except("text") }
+      "message" => @item.except("text") }.merge(media_provider_info)
   end
 
   # Sent inside the item's transaction: if it fails, the item fails and the
@@ -146,9 +172,18 @@ class WhatsappInboundMessage
   def forward(reason)
     SystemMessagesMailer.inbound(
       sender: phone ? PhonyRails.normalize_number(phone) : (@profile&.dig("profile", "name") || bsuid).to_s,
-      text: content, reason:, line_phone: @line.phone, received_at: sent_at.iso8601, channel: "whatsapp"
+      text: forwarded_text, reason:, line_phone: @line.phone, received_at: sent_at.iso8601, channel: "whatsapp"
     ).deliver_now
     :forwarded
+  end
+
+  # A file is not fetched for a message no team receives: the email says
+  # so, with Meta's id, which support can still fetch for 7 days.
+  def forwarded_text
+    return content unless media_status == "pending"
+
+    "Fichier reçu (#{type}), non récupéré : aucune équipe ne reçoit ce message. " \
+      "Identifiant Meta #{@item.dig(type, 'id')}, valable 7 jours.#{" Légende : « #{caption} »" if caption.present?}"
   end
 
   # A number or BSUID change. Never applied by itself (a number may now be

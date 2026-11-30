@@ -39,8 +39,13 @@ Rails.application.configure do
   # config.action_dispatch.x_sendfile_header = "X-Sendfile" # for Apache
   # config.action_dispatch.x_sendfile_header = "X-Accel-Redirect" # for NGINX
 
-  # Store uploaded files on the local file system (see config/storage.yml for options).
-  config.active_storage.service = :local
+  # Where files (WhatsApp photos, voice notes, PDF) are stored: a service of
+  # config/storage.yml, named by ACTIVE_STORAGE_SERVICE. `local` is
+  # Scalingo's disk, emptied at each deploy and restart: files on it are
+  # lost then. A bucket in France replaces it before media go live.
+  config.active_storage.service = ENV.fetch("ACTIVE_STORAGE_SERVICE", "local").to_sym
+  # Files on the local disk are a health check error here (not on staging).
+  config.x.media_storage_must_last = true
 
   # Mount Action Cable outside main process or domain.
   # config.action_cable.mount_path = nil
@@ -59,9 +64,11 @@ Rails.application.configure do
 
   config.cache_store = :redis_cache_store, { url: ENV["REDIS_URL"] }
 
-  # Use a real queuing backend for Active Job (and separate queues per environment).
-  # config.active_job.queue_adapter     = :resque
-  # config.active_job.queue_name_prefix = "court_message_production"
+  # Jobs (the WhatsApp media fetch, Turbo broadcasts) wait in Postgres,
+  # in the app's own database, and run inside Puma (config/puma.rb).
+  config.active_job.queue_adapter = :solid_queue
+  # A finished job's row is deleted at once: nothing to clean up.
+  config.solid_queue.preserve_finished_jobs = false
 
   config.action_mailer.perform_caching = false
 

@@ -9,6 +9,7 @@
 #  content              :string
 #  event_at             :datetime
 #  fields               :jsonb
+#  media_status         :string
 #  outbound_uuid        :uuid
 #  provider_info        :jsonb
 #  read_at              :datetime
@@ -24,14 +25,15 @@
 #
 # Indexes
 #
-#  index_messages_on_conversation_id       (conversation_id)
-#  index_messages_on_modem_message_id      (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
-#  index_messages_on_outbound_uuid         (outbound_uuid)
-#  index_messages_on_phone_line_id         (phone_line_id)
-#  index_messages_on_provider_message_id   (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
-#  index_messages_on_sender                (sender_type,sender_id)
-#  index_messages_on_unsent_sms_claimable  (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
-#  index_messages_on_whatsapp_template_id  (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
+#  index_messages_on_conversation_id              (conversation_id)
+#  index_messages_on_media_status_and_created_at  (media_status,created_at) WHERE (media_status IS NOT NULL)
+#  index_messages_on_modem_message_id             (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
+#  index_messages_on_outbound_uuid                (outbound_uuid)
+#  index_messages_on_phone_line_id                (phone_line_id)
+#  index_messages_on_provider_message_id          (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
+#  index_messages_on_sender                       (sender_type,sender_id)
+#  index_messages_on_unsent_sms_claimable         (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
+#  index_messages_on_whatsapp_template_id         (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
 #
 # Foreign Keys
 #
@@ -70,6 +72,18 @@ class Message < ApplicationRecord
   belongs_to :whatsapp_template, optional: true
   # Each submission to a provider (WhatsApp for now), see MessageAttempt.
   has_many :attempts, class_name: "MessageAttempt", dependent: :delete_all
+  # A photo, voice note or PDF, received or sent on WhatsApp (WhatsappMedia).
+  # Served only by MediaController, never by Active Storage's own routes.
+  has_one_attached :media
+  # Where the file stands, null for a message without one. The row is the
+  # truth: the fetch job and the cron sweep work from `pending`.
+  # - pending: received, not fetched from Meta yet;
+  # - attached: the file is here;
+  # - refused: not a type we keep, or too big (provider_info media reason);
+  # - failed: Meta no longer has it, it will never come;
+  # - deleted: removed after 3 months (`whatsapp:purge_media`).
+  enum :media_status, { pending: "pending", attached: "attached", refused: "refused", failed: "failed", deleted: "deleted" },
+    prefix: :media, validate: { allow_nil: true }
   delegate :team, to: :conversation
   after_create :associate_user_with_conversation
   after_save :update_conversation_last_message, if: :saved_change_to_conversation_id?
@@ -183,6 +197,30 @@ class Message < ApplicationRecord
 
   def direction
     inbound_status? ? :inbound : :outbound
+  end
+
+  # A message that carries (or carried) a file. It goes on WhatsApp only:
+  # SMS can't carry it, and nothing turns it into an SMS.
+  def media?
+    media_status.present?
+  end
+
+  # What is known of the file: its kind ("image", "audio", "document"), the
+  # person's caption, filename, Meta's id, why it was refused.
+  def media_info
+    provider_info&.dig("media") || {}
+  end
+
+  # The bubble's text for the file's current state, caption included.
+  def media_content(status = media_status, reason: media_info["reason"])
+    info = media_info
+    state = if reason == "too_big" then "too_big"
+    elsif status.to_s == "pending" && info["late"] then "late"
+    else status
+    end
+    label = WhatsappMedia.label(info["kind"], state,
+      voice: info["voice"] != false, filename: info["filename"])
+    WhatsappMedia.content(label, info["caption"])
   end
 
   # When the person sent this WhatsApp message, by Meta's clock: a webhook

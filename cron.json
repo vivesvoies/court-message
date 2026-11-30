@@ -4,10 +4,10 @@
       "command": "*/10 * * * * bundle exec rake sms_gateway:check_health"
     },
     {
-      "command": "*/10 * * * * bundle exec rake whatsapp:process_events"
+      "command": "*/10 * * * * bundle exec rake whatsapp:every_ten_minutes"
     },
     {
-      "command": "41 3 * * * bundle exec rake whatsapp:purge_events"
+      "command": "41 3 * * * bundle exec rake whatsapp:nightly"
     },
     {
       "command": "*/10 * * * * bundle exec rake sms_gateway:failover"

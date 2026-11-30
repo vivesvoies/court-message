@@ -9,6 +9,7 @@
 #  content              :string
 #  event_at             :datetime
 #  fields               :jsonb
+#  media_status         :string
 #  outbound_uuid        :uuid
 #  provider_info        :jsonb
 #  read_at              :datetime
@@ -24,14 +25,15 @@
 #
 # Indexes
 #
-#  index_messages_on_conversation_id       (conversation_id)
-#  index_messages_on_modem_message_id      (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
-#  index_messages_on_outbound_uuid         (outbound_uuid)
-#  index_messages_on_phone_line_id         (phone_line_id)
-#  index_messages_on_provider_message_id   (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
-#  index_messages_on_sender                (sender_type,sender_id)
-#  index_messages_on_unsent_sms_claimable  (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
-#  index_messages_on_whatsapp_template_id  (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
+#  index_messages_on_conversation_id              (conversation_id)
+#  index_messages_on_media_status_and_created_at  (media_status,created_at) WHERE (media_status IS NOT NULL)
+#  index_messages_on_modem_message_id             (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
+#  index_messages_on_outbound_uuid                (outbound_uuid)
+#  index_messages_on_phone_line_id                (phone_line_id)
+#  index_messages_on_provider_message_id          (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
+#  index_messages_on_sender                       (sender_type,sender_id)
+#  index_messages_on_unsent_sms_claimable         (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
+#  index_messages_on_whatsapp_template_id         (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
 #
 # Foreign Keys
 #

@@ -16,6 +16,11 @@ require "net/http"
 #   timeout, connection reset, 5xx, unreadable body): Meta may have taken
 #   it. Never to be resent by anything automatic.
 #
+# Files (photos, voice notes, PDF) have three methods of their own, none of
+# which sends anything to a person: `media_info` and `download_media` fetch
+# what a person sent, `upload_media` hands Meta a file before
+# WhatsappProvider#submit sends it.
+#
 # The token (WHATSAPP_ACCESS_TOKEN) goes in the Authorization header only:
 # never in a URL, a log line or an error. Errors may quote a number (Meta's
 # titles sometimes do): `scrubbed` removes digits before anything reaches
@@ -25,6 +30,13 @@ class WhatsappClient
   HOST = "graph.facebook.com".freeze
   OPEN_TIMEOUT = 3
   READ_TIMEOUT = 10
+  # A file of 20 MB on a slow link.
+  FILE_TIMEOUT = 60
+  # An upload runs while the agent waits: at most 5 MB for a photo.
+  UPLOAD_TIMEOUT = 20
+  # Where Meta serves the files people send (`lookaside.fbsbx.com` today).
+  # The token goes to these hosts and to HOST, over HTTPS, and nowhere else.
+  MEDIA_HOSTS = [ /\A(?:[a-z0-9-]+\.)*fbsbx\.com\z/, /\A(?:[a-z0-9-]+\.)*fbcdn\.net\z/ ].freeze
 
   # Failures while connecting, before the request reaches Meta. Only the
   # connection is guarded by them: once it is open, any failure (a TLS EOF
@@ -36,7 +48,8 @@ class WhatsappClient
 
   # `setup`: our configuration is missing (no token, no number id): every
   # send on the line would meet it.
-  Answer = Struct.new(:outcome, :wamid, :error_code, :error_title, :http_status, :details, :setup, keyword_init: true) do
+  # `media_id`: what Meta calls a file we uploaded (upload_media).
+  Answer = Struct.new(:outcome, :wamid, :error_code, :error_title, :http_status, :details, :setup, :media_id, keyword_init: true) do
     def accepted? = outcome == :accepted
     def refused? = outcome == :refused
     def not_sent? = outcome == :not_sent
@@ -83,14 +96,126 @@ class WhatsappClient
     end
   end
 
+  # What Meta says about a file a person sent, by its id (valid 7 days):
+  # - :ok, with a `url` to download it from (valid 5 minutes), its
+  #   `file_size` and `sha256` (hex);
+  # - :gone: Meta doesn't know this id (any more): it will never come;
+  # - :error: anything else (no token, network, Meta down): try again later.
+  Media = Struct.new(:outcome, :url, :file_size, :sha256, :error, keyword_init: true) do
+    def ok? = outcome == :ok
+    def gone? = outcome == :gone
+  end
+
+  class TooBig < StandardError; end
+
+  def media_info(media_id)
+    return Media.new(outcome: :error, error: "WHATSAPP_ACCESS_TOKEN is not set") unless @token
+    return Media.new(outcome: :gone, error: "no media id") if media_id.blank?
+
+    response = get(URI::HTTPS.build(host: HOST, path: "/#{API_VERSION}/#{ERB::Util.url_encode(media_id.to_s)}"))
+    body = parse(response.body)
+    status = response.code.to_i
+    if status.between?(200, 299) && body&.dig("url").present?
+      Media.new(outcome: :ok, url: body["url"], file_size: Integer(body["file_size"].to_s, exception: false), sha256: body["sha256"])
+    elsif status == 404 || (status == 400 && body&.dig("error", "code").to_s == "100")
+      # Code 100: no object with this id. A bad token (190) is ours to fix.
+      Media.new(outcome: :gone, error: "HTTP #{status}")
+    else
+      Media.new(outcome: :error, error: "HTTP #{status}#{" code #{body.dig('error', 'code')}" if body&.dig('error', 'code')}")
+    end
+  rescue StandardError => e
+    Media.new(outcome: :error, error: e.class.name)
+  end
+
+  # Streams the file at `url` (from media_info) into `io`, up to
+  # `max_bytes`. Returns :ok, :too_big (stopped at the cap), or an error
+  # string. The token is sent only to Meta's media hosts, over HTTPS, and a
+  # redirect is never followed.
+  def download_media(url, io, max_bytes:)
+    return "WHATSAPP_ACCESS_TOKEN is not set" unless @token
+
+    uri = URI.parse(url.to_s)
+    return "unexpected media host" unless uri.is_a?(URI::HTTPS) && MEDIA_HOSTS.any? { |host| host.match?(uri.host.to_s) }
+
+    outcome = nil
+    with_connection(uri.host, read_timeout: FILE_TIMEOUT) do |http|
+      request = Net::HTTP::Get.new(uri)
+      request["Authorization"] = "Bearer #{@token}"
+      # Meta's media host answers an empty user agent with an error page.
+      request["User-Agent"] = "court-message"
+      http.request(request) do |response|
+        next outcome = "HTTP #{response.code}" unless response.code.to_i == 200
+
+        size = 0
+        response.read_body do |chunk|
+          size += chunk.bytesize
+          # Raised to drop the connection: the rest is never read.
+          raise TooBig if size > max_bytes
+
+          io.write(chunk)
+        end
+        outcome = :ok
+      end
+    end
+    outcome
+  rescue TooBig
+    :too_big
+  rescue StandardError => e
+    e.class.name
+  end
+
+  # Hands Meta a file to send from the line's number. Nothing reaches the
+  # person: a lost answer only leaves an unused file at Meta, so an upload
+  # can always be made again. :accepted with the `media_id`, or :refused /
+  # :not_sent.
+  def upload_media(phone_number_id:, io:, content_type:, filename:)
+    return Answer.new(outcome: :not_sent, setup: true, error_title: "WHATSAPP_ACCESS_TOKEN is not set") unless @token
+    return Answer.new(outcome: :not_sent, setup: true, error_title: "the line has no WhatsApp phone number id") if phone_number_id.blank?
+
+    request = Net::HTTP::Post.new("/#{API_VERSION}/#{phone_number_id}/media")
+    request["Authorization"] = "Bearer #{@token}"
+    request.set_form([ [ "messaging_product", "whatsapp" ], [ "type", content_type ],
+                       [ "file", io, { filename:, content_type: } ] ], "multipart/form-data")
+    response = with_connection(HOST, read_timeout: UPLOAD_TIMEOUT) { |http| http.request(request) }
+    body = parse(response.body)
+    status = response.code.to_i
+    if status.between?(200, 299) && body&.dig("id").present?
+      Answer.new(outcome: :accepted, media_id: body["id"].to_s, http_status: status)
+    elsif status.between?(400, 499)
+      error = body&.dig("error").is_a?(Hash) ? body["error"] : {}
+      Answer.new(outcome: :refused, http_status: status, error_code: error["code"]&.to_s,
+        error_title: error.dig("error_data", "details").presence || error["message"])
+    else
+      Answer.new(outcome: :not_sent, http_status: status, error_title: "media upload: unexpected answer from Meta")
+    end
+  rescue StandardError => e
+    Answer.new(outcome: :not_sent, error_title: "media upload: #{e.class.name}")
+  end
+
   private
 
-  def connection
-    http = Net::HTTP.new(HOST, 443)
+  def get(uri)
+    with_connection(uri.host) do |http|
+      request = Net::HTTP::Get.new(uri)
+      request["Authorization"] = "Bearer #{@token}"
+      http.request(request)
+    end
+  end
+
+  def with_connection(host, read_timeout: READ_TIMEOUT)
+    http = connection(host, read_timeout:)
+    http.start
+    yield http
+  ensure
+    http.finish if http&.started?
+  end
+
+  def connection(host = HOST, read_timeout: READ_TIMEOUT)
+    http = Net::HTTP.new(host, 443)
     http.use_ssl = true
     http.open_timeout = OPEN_TIMEOUT
-    http.read_timeout = READ_TIMEOUT
-    http.write_timeout = READ_TIMEOUT
+    http.read_timeout = read_timeout
+    http.write_timeout = read_timeout
     # Net::HTTP retries an idempotent request once on its own; a POST is
     # not idempotent, and a second try must never happen behind our back.
     http.max_retries = 0

@@ -28,6 +28,8 @@ Rails.application.routes.draw do
       post :retry
       post :send_by_sms
     end
+    # The message's file, served by our controller only (see MediaController).
+    resource :media, only: :show, controller: "media"
   end
   resources :teams, only: [ :index, :show, :edit, :update ] do
     member do

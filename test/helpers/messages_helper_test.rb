@@ -133,4 +133,14 @@ class MessagesHelperTest < ActionView::TestCase
     chosen.provider_info["whatsapp_arrived_at"] = arrived.utc.iso8601
     assert_equal "Arrivé aussi sur WhatsApp à 10 h 40.", message_channel_note(chosen)
   end
+
+  test "offers no « Envoyer par SMS » for a file, and says why it waits" do
+    text = create(:outbound_message, channel: :whatsapp, status: :failed)
+    photo = create(:outbound_message, channel: :whatsapp, status: :failed, media_status: "attached",
+      provider_info: { "whatsapp_fallback" => { "no_sms" => "media" } })
+
+    assert whatsapp_sms_offer?(text)
+    assert_not whatsapp_sms_offer?(photo)
+    assert_equal "WhatsApp n’a pas pu envoyer ce fichier, qui ne part jamais par SMS. Cliquez sur « Réessayer » quand la personne vous aura écrit sur WhatsApp.", message_channel_note(photo)
+  end
 end

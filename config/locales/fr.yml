@@ -169,8 +169,10 @@ fr:
       unread: "Non lu"
       mark_as_read: "Marquer comme lu"
       mark_as_unread: "Marquer comme non lu"
-      reply_before: "À répondre avant %{time}"
-      tomorrow_at: "demain %{time}"
+      window_open: "Fenêtre de discussion ouverte jusqu’à %{when}"
+      today_at: "aujourd’hui à %{time}"
+      tomorrow_at: "demain à %{time}"
+      day_at: "%{day} à %{time}"
     reach:
       sms_refused: "Nos SMS n’arrivent pas chez cette personne"
       stopped: "WhatsApp arrêté pour cette personne"
@@ -331,9 +333,9 @@ fr:
   messages:
     new:
       placeholder: "Mon message"
-      attachment: "Ajouter une pièce jointe"
-      photo: "Prendre une photo"
-      audio: "Enregistrer un message audio"
+      attach: "Joindre une photo ou un PDF"
+      attach_closed: "Photos et PDF : seulement sur WhatsApp, quand la personne a écrit depuis moins de 24 heures"
+      remove_file: "Retirer"
       send: "Envoyer"
       send_anyway: "Envoyer quand même"
       channel_whatsapp: "WhatsApp"
@@ -350,11 +352,22 @@ fr:
       read: "Lu"
     retry: "↺ Réessayer"
     send_by_sms: "Envoyer par SMS"
+    media_needs_whatsapp: "Envoi impossible : les photos et PDF ne partent que sur WhatsApp, quand la personne a écrit depuis moins de 24 heures. Ils ne partent jamais par SMS."
+    media_not_by_sms: "WhatsApp n’a pas pu envoyer ce fichier, qui ne part jamais par SMS. Cliquez sur « Réessayer » quand la personne vous aura écrit sur WhatsApp."
+    media_errors:
+      too_big: "Fichier trop lourd : %{max} au plus."
+      type: "Fichier non accepté : envoyez une photo (JPEG ou PNG) ou un PDF."
+      caption_too_long: "Texte trop long pour accompagner un fichier : %{max} caractères au plus."
     blocked: "Envoi impossible : nos SMS n’arrivent pas, et WhatsApp n’est pas disponible pour cette personne. Vous pouvez l’envoyer quand même par SMS."
     may_have_gone: "Ce message est peut-être déjà parti."
     may_still_arrive: "Le message WhatsApp pourra encore arriver."
     fell_back: "WhatsApp n’a pas pu remettre ce message : il est parti par SMS."
     arrived_too: "Arrivé aussi sur WhatsApp à %{time}."
+    media:
+      photo: "Photo"
+      open_photo: "Ouvrir la photo"
+      voice: "Message vocal"
+      audio: "Fichier audio"
 
   invitations:
     notice:

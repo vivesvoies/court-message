@@ -6,9 +6,11 @@ import { count } from "sms-length";
 // WhatsApp, by SMS with its number of SMS, or nothing (our SMS don't reach
 // the person, and WhatsApp can't): then only « Envoyer quand même » sends,
 // with a click. The line is replaced by a broadcast when that changes, and
-// switches by itself when a WhatsApp window closes.
+// switches by itself when a WhatsApp window closes. A photo or a PDF can be
+// joined only while it says WhatsApp.
 export default class extends Controller {
-  static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway"];
+  static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway",
+    "file", "attach", "attachOff", "fileChosen", "fileName", "token"];
 
   disconnect() {
     clearTimeout(this.switchTimer)
@@ -36,6 +38,8 @@ export default class extends Controller {
     this.state = state
     if (this.hasSendTarget) this.sendTarget.hidden = state === "blocked"
     if (this.hasSendAnywayTarget) this.sendAnywayTarget.hidden = state !== "blocked"
+    if (this.hasAttachTarget) this.attachTarget.hidden = state !== "whatsapp"
+    if (this.hasAttachOffTarget) this.attachOffTarget.hidden = state === "whatsapp"
     this.input()
   }
 
@@ -58,15 +62,48 @@ export default class extends Controller {
     if (this.hasCounterTarget) this.counterTarget.innerHTML = sms ? this._formatStats(stats) : "";
     if (this.hasSegmentsTarget) this.segmentsTarget.textContent = stats.messages > 0 ? ` · ${stats.messages} SMS` : "";
   }
-  // Keeps the agent's words when the message was not sent.
+  // Keeps the agent's words (and file) when the message was not sent.
   reset(event) {
-    if (event.detail.success) this.element.reset();
+    if (event.detail.success) {
+      this.element.reset();
+      this.fileChosen();
+      this.renewToken();
+    }
     this.input();
   }
   beforeSubmit(event) {
-    if (this.textareaTarget.value.trim() === "") {
+    if (this.textareaTarget.value.trim() === "" && !this.hasFile()) {
       event.detail.formSubmission.stop();
     }
+  }
+
+  hasFile() {
+    return this.hasFileTarget && this.fileTarget.files.length > 0
+  }
+
+  // Shows which file goes with the message, and lets the agent take it off.
+  fileChosen() {
+    // A new file is a new message: never mistaken for the last one sent.
+    this.renewToken()
+    if (!this.hasFileChosenTarget) return
+    const file = this.hasFile() ? this.fileTarget.files[0] : null
+    this.fileChosenTarget.hidden = !file
+    this.fileNameTarget.textContent = file ? file.name : ""
+  }
+
+  // The form's token says « this is the same message, sent again ».
+  renewToken() {
+    if (!this.hasTokenTarget) return
+    // randomUUID needs HTTPS (or localhost); the fallback has the same shape.
+    const token = crypto.randomUUID ? crypto.randomUUID() :
+      "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16))
+    this.tokenTarget.value = token
+    this.tokenTarget.defaultValue = token
+  }
+
+  clearFile() {
+    this.fileTarget.value = ""
+    this.fileChosen()
   }
 
   _formatStats({ length, messages, characterPerMessage }) {

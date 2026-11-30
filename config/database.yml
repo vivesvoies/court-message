@@ -1,6 +1,8 @@
 default: &default
   adapter: postgresql
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Puma's threads, plus Solid Queue's worker threads, dispatcher and
+  # heartbeat, which run in the same process (config/queue.yml).
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 }.to_i + 4 %>
   encoding: unicode
   variables:
     statement_timeout: 5000  

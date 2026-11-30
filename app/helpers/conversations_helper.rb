@@ -8,18 +8,30 @@ module ConversationsHelper
     (content.length > 113) ? "#{content[0...110]}..." : content
   end
 
-  # « À répondre avant 14 h 05 », « À répondre avant demain 10 h 12 »:
-  # the end of the free WhatsApp window, while the person's message is the
-  # last word. Hidden by the page when the time passes (expiry controller).
+  # « Fenêtre de discussion ouverte jusqu’à aujourd’hui à 16 h », « … demain
+  # à 16 h 30 »: the end of the free WhatsApp window, while the person's
+  # message is the last word. Hidden by the page when the time passes
+  # (expiry controller).
   def whatsapp_reply_cue_for(conversation, now: Time.current)
     ends_at = conversation.last_message&.whatsapp_reply_before(now)
     return nil unless ends_at
 
     ends_at = ends_at.in_time_zone
-    time = "#{ends_at.hour} h #{ends_at.strftime('%M')}"
-    day = ends_at.to_date == now.in_time_zone.to_date ? time : t("conversations.conversation.tomorrow_at", time:)
-    tag.div(t("conversations.conversation.reply_before", time: day), class: "Conversation__cue",
+    tag.div(t("conversations.conversation.window_open", when: window_end_words(ends_at, now)), class: "Conversation__cue",
       data: { controller: "expiry", expiry_at_value: ends_at.iso8601 })
+  end
+
+  # « aujourd’hui à 16 h », « demain à 16 h 30 », « lundi 7 décembre à 9 h »,
+  # in Europe/Paris, with narrow no-break spaces around « h ».
+  def window_end_words(time, now = Time.current)
+    time = time.in_time_zone
+    hour = time.min.zero? ? "#{time.hour}\u202fh" : "#{time.hour}\u202fh\u202f#{time.strftime('%M')}"
+    days = (time.to_date - now.in_time_zone.to_date).to_i
+    case days
+    when 0 then t("conversations.conversation.today_at", time: hour)
+    when 1 then t("conversations.conversation.tomorrow_at", time: hour)
+    else t("conversations.conversation.day_at", day: l(time.to_date, format: "%A %-d %B"), time: hour)
+    end
   end
 
   # Descriptive notes under the conversation's title: what is known about

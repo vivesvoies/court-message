@@ -1,5 +1,5 @@
 <%= turbo_frame_tag "new_message", target: "_top" do %>
-  <%= form_with(model: @message, url: messages_path, class: "MessageForm",
+  <%= form_with(model: @message, url: messages_path, class: "MessageForm", multipart: true,
     data: {
       controller: "message-box",
       action: "turbo:submit-start->message-box#beforeSubmit
@@ -9,25 +9,37 @@
     }
   ) do |form| %>
     
+    <% routes = composer_routes(@message.conversation) %>
+    <% blocked = routes.first.blocked? %>
     <div class="MessageForm__input-group">
-      <% if false %>
-        <ul class="MessageForm__media-btns cm-btns-group cm-btns-group--inline">
-          <li><%= link_to t(".attachment"), "javascript:void(0)", class: "cm-btn cm-btn--tertiary cm-icon-attachment" %></li>
-          <li><%= link_to t(".photo"), "javascript:void(0)", class: "cm-btn cm-btn--tertiary cm-icon-picture" %></li>
-          <li><%= link_to t(".audio"), "javascript:void(0)", class: "cm-btn cm-btn--tertiary cm-icon-microphone" %></li>
-        </ul>
-      <% end %>
       <div class="MessageForm__field cm-input-group <%= "cm-input-group--error" if @message.errors.any? %>">
         <%= form.text_area :content, class: "cm-input cm-input--line #{"cm-input--error" if @message.errors.any?}", placeholder: t(".placeholder"), data: { message_box_target: "textarea" }, aria_label: t(".placeholder"), title: t(".placeholder") %>
-        <%= form.hidden_field :conversation_id %>  
+        <%= form.hidden_field :conversation_id %>
+        <%# Sent with a file, so a form sent again never sends it twice (MessagesController#save_once). %>
+        <%= form.hidden_field :client_token, value: SecureRandom.uuid, data: { message_box_target: "token" } %>  
       </div>
-      <% routes = composer_routes(@message.conversation) %>
-      <% blocked = routes.first.blocked? %>
+      <%# A photo or a PDF, on WhatsApp only: the button shows while the
+          channel line says WhatsApp. A file chosen before the window closed
+          still goes with the form, and the server refuses it with why. %>
+      <div class="MessageForm__attach">
+        <%= form.file_field :media, accept: WhatsappMedia::SENT_TYPES.keys.join(","), class: "MessageForm__file",
+              id: "message_media", data: { message_box_target: "file", action: "change->message-box#fileChosen" } %>
+        <%= tag.label for: "message_media", class: "cm-btn cm-btn--tertiary cm-icon-attachment MessageForm__attach-btn",
+              title: t(".attach"), aria: { label: t(".attach") }, hidden: !routes.first.whatsapp?,
+              data: { message_box_target: "attach" } do %><% end %>
+        <%= tag.button type: "button", disabled: true, class: "cm-btn cm-btn--tertiary cm-icon-attachment MessageForm__attach-btn",
+              title: t(".attach_closed"), aria: { label: t(".attach_closed") }, hidden: routes.first.whatsapp?,
+              data: { message_box_target: "attachOff" } do %><% end %>
+      </div>
       <div class="MessageForm__send">
         <%= form.button "Envoyer", class: "cm-btn cm-icon-send", type: "submit", aria_label: t(".send"), title: t(".send"),
               hidden: blocked, data: { message_box_target: "send" } %>
       </div>
       <div class="MessageForm__footer">
+        <div class="MessageForm__file-chosen" hidden data-message-box-target="fileChosen">
+          <span data-message-box-target="fileName"></span>
+          <button type="button" class="cm-btn cm-btn--sm cm-btn--tertiary" data-action="message-box#clearFile"><%= t(".remove_file") %></button>
+        </div>
         <%= render "messages/channel", conversation: @message.conversation, routes: %>
         <%# An agent's choice, never a default: a click, not the Enter key. %>
         <%= form.button t(".send_anyway"), name: "sms_anyway", value: "1", type: "submit", hidden: !blocked,

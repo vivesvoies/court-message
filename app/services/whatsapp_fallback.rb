@@ -19,7 +19,9 @@
 # that got there first has moved it to `unsent`, and wins.
 #
 # For a person whose SMS are refused there is no SMS: the message ends
-# « Message non distribué » and the conversation is marked unread.
+# « Message non distribué » and the conversation is marked unread. Nor for
+# a message with a file (a photo, a PDF), which SMS can't carry: it ends
+# « Message non distribué » with « Réessayer », never as an SMS.
 #
 # A line not carried by a gateway (Vonage) needs a second step, the call to
 # its API, made after the commit. A crash in between leaves an SMS with
@@ -35,8 +37,10 @@ module WhatsappFallback
     fallback = { "at" => now.utc.iso8601, "attempt_id" => attempt&.id, "reason" => reason.to_s,
                  "code" => attempt&.error_code }.compact
 
-    outcome = if contact.sms_refused?
-      undeliver(message, attempt, fallback, now, statuses) && :undelivered
+    outcome = if message.media?
+      undeliver(message, attempt, fallback.merge("no_sms" => "media"), now, statuses, status: "failed") && :undelivered
+    elsif contact.sms_refused?
+      undeliver(message, attempt, fallback.merge("sms_refused" => true), now, statuses) && :undelivered
     else
       switch_to_sms(message, attempt, fallback, now, statuses) && :sms
     end
@@ -75,10 +79,12 @@ module WhatsappFallback
     SQL
   end
 
-  def self.undeliver(message, attempt, fallback, now, statuses)
-    info = { "whatsapp_fallback" => fallback.merge("sms_refused" => true) }
-    still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, info.to_json, now ]) == 1
-      status = 'undeliverable', provider_info = COALESCE(provider_info, '{}'::jsonb) || ?::jsonb, updated_at = ?
+  # `failed` (Réessayer) for a file, which may go once the person writes
+  # again; `undeliverable` for a person our SMS don't reach.
+  def self.undeliver(message, attempt, fallback, now, statuses, status: "undeliverable")
+    info = { "whatsapp_fallback" => fallback }
+    still_whatsapp(message, attempt, statuses).update_all([ <<~SQL.squish, status, info.to_json, now ]) == 1
+      status = ?::message_status, provider_info = COALESCE(provider_info, '{}'::jsonb) || ?::jsonb, updated_at = ?
     SQL
   end
   private_class_method :still_whatsapp, :switch_to_sms, :undeliver

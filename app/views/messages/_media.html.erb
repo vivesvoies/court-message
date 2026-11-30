@@ -1,0 +1,22 @@
+<%# Locals: message, whose file is attached. Served by MediaController only;
+    sized by CSS, never resized on the server. Audio is fetched only once
+    played. %>
+<% blob = message.media.blob %>
+<% info = message.media_info %>
+<% url = message_media_path(message) %>
+<% if blob.content_type.start_with?("image/") %>
+  <%= link_to url, target: "_blank", rel: "noopener", class: "Message__photo-link", title: t("messages.media.open_photo") do %>
+    <%= image_tag url, alt: t("messages.media.photo"), class: "Message__photo", loading: "lazy" %>
+  <% end %>
+<% elsif blob.content_type.start_with?("audio/") %>
+  <audio class="Message__audio" controls preload="none" src="<%= url %>" aria-label="<%= info["voice"] == false ? t("messages.media.audio") : t("messages.media.voice") %>"></audio>
+<% else %>
+  <%= link_to url, class: "Message__document", download: blob.filename.sanitized do %>
+    <span class="Message__document-icon" aria-hidden="true">PDF</span>
+    <span class="Message__document-name"><%= blob.filename.sanitized %>
+      <small><%= number_to_human_size(blob.byte_size, locale: :fr) %></small></span>
+  <% end %>
+<% end %>
+<% if info["caption"].present? %>
+  <div class="Message__caption"><%= info["caption"] %></div>
+<% end %>

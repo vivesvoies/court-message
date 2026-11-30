@@ -18,7 +18,7 @@ class WhatsappTest < ApplicationSystemTestCase
 
     visit team_conversations_url(@team)
 
-    assert_selector "#conversation_#{conversation.id} .Conversation__cue", text: /\AÀ répondre avant \d+ h \d\d\z/
+    assert_selector "#conversation_#{conversation.id} .Conversation__cue", text: /\AFenêtre de discussion ouverte jusqu’à (aujourd’hui|demain) à \d+ h( \d\d)?\z/
     assert_no_selector "#conversation_#{conversation.id} .Conversation__cue", wait: 12
     assert_selector "#conversation_#{conversation.id} .Conversation__contact .WhatsappLogo"
   end
@@ -36,7 +36,11 @@ class WhatsappTest < ApplicationSystemTestCase
     visit team_conversation_url(@team, conversation)
 
     assert_selector ".MessageForm__channel[data-state=whatsapp]", text: "WhatsApp"
+    assert_selector "label.MessageForm__attach-btn"
     fill_in "message[content]", with: "Bonjour Madame Haddad, votre rendez-vous est confirmé pour demain à 10 heures. " * 3
     assert_selector ".MessageForm__channel[data-state=sms]", text: "SMS · 2 SMS", wait: 12
+    # Photos and PDF only on WhatsApp: the button says so, greyed out.
+    assert_no_selector "label.MessageForm__attach-btn"
+    assert_selector "button.MessageForm__attach-btn[disabled]"
   end
 end

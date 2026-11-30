@@ -45,8 +45,17 @@ class ConversationsHelperTest < ActionView::TestCase
     yesterday = whatsapp_conversation(sent_at: Time.zone.local(2026, 11, 29, 14, 5))
     today = whatsapp_conversation(sent_at: Time.zone.local(2026, 11, 30, 9, 41))
 
-    assert_includes whatsapp_reply_cue_for(yesterday, now:), "À répondre avant 14 h 05"
-    assert_includes whatsapp_reply_cue_for(today, now:), "À répondre avant demain 9 h 41"
+    assert_includes whatsapp_reply_cue_for(yesterday, now:), "Fenêtre de discussion ouverte jusqu’à aujourd’hui à 14\u202fh\u202f05"
+    assert_includes whatsapp_reply_cue_for(today, now:), "Fenêtre de discussion ouverte jusqu’à demain à 9\u202fh\u202f41"
+  end
+
+  def test_window_end_words_drops_zero_minutes_and_names_days_beyond_tomorrow
+    now = Time.zone.local(2026, 12, 4, 13, 0)
+
+    assert_equal "aujourd’hui à 16\u202fh", window_end_words(Time.zone.local(2026, 12, 4, 16, 0), now)
+    assert_equal "demain à 16\u202fh\u202f30", window_end_words(Time.zone.local(2026, 12, 5, 16, 30), now)
+    assert_equal "lundi 7 décembre à 9\u202fh", window_end_words(Time.zone.local(2026, 12, 7, 9, 0), now)
+    assert_equal "demain à 0\u202fh\u202f05", window_end_words(Time.utc(2026, 12, 4, 23, 5), now), "in Europe/Paris"
   end
 
   def test_whatsapp_reply_cue_for_counts_from_metas_time_not_ours

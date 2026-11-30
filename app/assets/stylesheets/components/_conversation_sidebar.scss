@@ -166,7 +166,8 @@
 .Conversation__sub:has(+ .Conversation__cue) {
   -webkit-line-clamp: 1;
 }
-// « À répondre avant demain 10 h 12 »: the end of the free WhatsApp window.
+// « Fenêtre de discussion ouverte jusqu’à demain à 10 h 12 »: the end of
+// the free WhatsApp window.
 .Conversation__cue {
   font: var(--font-small);
   line-height: 1.25rem;
