@@ -129,6 +129,8 @@ class WhatsappInboundMessage
       phone_line: @line, provider_message_id: wamid, provider_info: provider_info
     )
     conversation.mark_as_unread!
+    # Their message opens the window: the composer now says « WhatsApp ».
+    conversation.broadcast_composer_channel
     :saved
   end
 

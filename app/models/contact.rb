@@ -128,11 +128,14 @@ class Contact < ApplicationRecord
         .order(Arel.sql("COALESCE((provider_info->'submission'->>'at')::timestamptz, created_at) DESC, id DESC"))
         .limit(2).pluck(:status)
 
+      refused_before = sms_refused?
       if verdicts.size == 2 && verdicts.all? { |status| SMS_REFUSED_STATUSES.include?(status) }
         update_columns(sms_refused_at: Time.current) if sms_refused_at.nil?
       elsif verdicts.first == "delivered" && sms_refused_at
         update_columns(sms_refused_at: nil)
       end
+      # Whether an SMS can go is what the composer announces.
+      conversation.broadcast_composer_channel if conversation && sms_refused? != refused_before
     end
   end
 

@@ -1,0 +1,7 @@
+<% if route.whatsapp? %>
+  <span class="MessageForm__channel-text"><%= whatsapp_logo %> <%= t("messages.new.channel_whatsapp") %></span>
+<% elsif route.sms? %>
+  <span class="MessageForm__channel-text"><%= t("messages.new.channel_sms") %><span data-message-box-target="segments"></span></span>
+<% else %>
+  <span class="MessageForm__channel-text MessageForm__channel-text--blocked"><%= t("messages.blocked") %></span>
+<% end %>

@@ -43,3 +43,36 @@
   min-height: 1.25rem; // cm-hint-text line-height
   grid-column: 1/-1;
 }
+// What will happen to the message: « WhatsApp », « SMS · 2 SMS », or why
+// nothing can go, with « Envoyer quand même ».
+.MessageForm__footer {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin-top: .5rem;
+
+  .MessageForm__character_count {
+    margin: 0 0 0 auto;
+  }
+}
+
+.MessageForm__channel {
+  font-size: .85rem;
+  min-height: 1.25rem;
+}
+
+.MessageForm__channel-text .WhatsappLogo {
+  vertical-align: -2px;
+}
+
+.MessageForm__channel-text--blocked {
+  color: #b71c1c;
+  font-weight: bold;
+}
+
+// The send buttons swap with the channel line's state.
+.MessageForm .cm-btn[hidden] {
+  display: none;
+}

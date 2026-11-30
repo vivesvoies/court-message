@@ -10,6 +10,22 @@ module MessagesHelper
     end
   end
 
+  # What the composer announces for a conversation's next message: the
+  # route now, and, while a WhatsApp window is open, the route once it has
+  # closed and when that is.
+  def composer_routes(conversation, now: Time.current)
+    routing = ChannelRouting.new(Message.new(conversation:), now:)
+    route = routing.decide
+    return [ route, nil, nil ] unless route.whatsapp?
+
+    closes_at = routing.recipient.last_inbound_at + WhatsappRecipient::WINDOW
+    [ route, ChannelRouting.new(Message.new(conversation:), now: closes_at + 1.second).decide, closes_at ]
+  end
+
+  def composer_state(route)
+    route.blocked? ? "blocked" : route.channel
+  end
+
   # The status shown under a message. A message still waiting for its
   # provider's confirmation is "on its way" for DELIVERY_CONFIRMATION_WINDOW,
   # then "not confirmed": it may still arrive, but agents should know.
