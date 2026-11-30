@@ -226,9 +226,9 @@ fr:
     whatsapp_fields:
       legend: "WhatsApp"
       desk_opt_in: "Accepte de recevoir nos messages sur WhatsApp"
-      desk_opt_in_hint: "À cocher seulement au guichet, avec la personne, après lui avoir demandé."
+      desk_opt_in_hint: "À cocher seulement au guichet, avec la personne, après le lui avoir demandé."
       stopped: "Ne plus écrire à cette personne sur WhatsApp"
-      stopped_hint: "Nos messages partiront par SMS. La personne peut toujours nous écrire sur WhatsApp ; vous lirez ses messages."
+      stopped_hint: "Nos messages partiront par SMS. La personne peut toujours nous écrire sur WhatsApp ; vous lirez ses messages, et pourrez lui répondre sur WhatsApp pendant 24 heures."
     create:
       success: "Conversation et fiche contact créées."
     update:
