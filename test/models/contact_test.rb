@@ -252,6 +252,18 @@ class ContactSmsRefusalTest < ActiveSupport::TestCase
     assert(@contact.reload.sms_refused?, "a late report on an older SMS says nothing about the newer ones")
   end
 
+  # « Réessayer » sends the same row again: its new attempt is the newest SMS.
+  test "a retried SMS counts from its new attempt" do
+    first = sms(:undeliverable, at: 3.minutes.ago)
+    sms(:undeliverable, at: 2.minutes.ago)
+    assert(@contact.reload.sms_refused?)
+
+    first.update_columns(status: "submitted", provider_info: { "submission" => { "at" => 1.minute.ago.utc.iso8601 } })
+    first.record_provider_status!(:delivered)
+
+    assert_nil(@contact.reload.sms_refused_at)
+  end
+
   test "an expired SMS or a modem failure is not a refusal" do
     sms(:expired, at: 2.minutes.ago)
     sms(:failed, at: 1.minute.ago)

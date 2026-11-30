@@ -116,14 +116,17 @@ class Contact < ApplicationRecord
 
   # Whether our SMS reach this person, from the network's last two verdicts
   # on the SMS sent to them, in the order they were sent: two refusals in a
-  # row set sms_refused_at, the next delivered SMS clears it. Recomputed from
+  # row set sms_refused_at, the next delivered SMS clears it. A retried or
+  # failed-over message is the same row sent again: it counts from its
+  # current attempt (provider_info.submission.at), not its creation. Recomputed from
   # the messages, never counted up, so a repeated or late report cannot
   # drift it. Run under the contact's row lock: two reports landing together
   # read each other's result. Called by Message#record_provider_status!.
   def recheck_sms_refusal!
     with_lock("FOR NO KEY UPDATE") do
       verdicts = Message.sms_channel.where(conversation_id: conversation&.id, sender_type: "User", status: SMS_VERDICT_STATUSES)
-        .order(created_at: :desc, id: :desc).limit(2).pluck(:status)
+        .order(Arel.sql("COALESCE((provider_info->'submission'->>'at')::timestamptz, created_at) DESC, id DESC"))
+        .limit(2).pluck(:status)
 
       if verdicts.size == 2 && verdicts.all? { |status| SMS_REFUSED_STATUSES.include?(status) }
         update_columns(sms_refused_at: Time.current) if sms_refused_at.nil?
