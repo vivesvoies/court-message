@@ -179,6 +179,33 @@ class WhatsappInboundMessageTest < ActionMailer::TestCase
     assert_not event.processed?
   end
 
+  test "never emails a forwarded message twice when its event is read again" do
+    @line.update!(inbound_team: nil)
+    payload = JSON.parse(whatsapp_payload(:message_text, wamid: "wamid.forwarded", from: "33639980054"))
+    broken = JSON.parse(whatsapp_payload(:message_text, wamid: "", from: "33639980055"))
+    payload["entry"][0]["changes"][0]["value"]["messages"] << broken["entry"][0]["changes"][0]["value"]["messages"][0]
+    event = WhatsappEvent.record!(payload)
+
+    assert_emails(1) do
+      2.times { WhatsappWebhook.process(event.id) }
+    end
+    assert_equal [ "message:wamid.forwarded" ], event.reload.handled_items
+  end
+
+  test "leaves an event another process is working on alone" do
+    event = WhatsappEvent.record!(JSON.parse(whatsapp_payload(:message_text)))
+    # Another session, as the sweep or a second request would be.
+    settings = ActiveRecord::Base.lease_connection.raw_connection.conninfo_hash.reject { |_, value| value.blank? }
+    other = PG.connect(settings)
+    other.exec("SELECT pg_advisory_lock(#{WhatsappWebhook::LOCK_NAMESPACE}, #{event.id})")
+
+    assert_no_difference -> { Message.count } do
+      assert_not WhatsappWebhook.process(event.id)
+    end
+  ensure
+    other&.close
+  end
+
   test "does not process an event twice" do
     event = receive_whatsapp(:message_text)
 

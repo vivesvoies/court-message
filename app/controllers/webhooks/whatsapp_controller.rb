@@ -75,7 +75,7 @@ module Webhooks
       WhatsappEvent.record!(payload, dedup_key: "sha256:#{Digest::SHA256.hexdigest(body)}")
     rescue ActiveRecord::ActiveRecordError => e
       Rails.logger.error("WhatsApp webhook not saved: #{e.class}")
-      Sentry.capture_exception(e)
+      WhatsappWebhook.report_quietly(e)
       nil
     end
 
@@ -85,7 +85,7 @@ module Webhooks
       WhatsappWebhook.process(event.id)
     rescue StandardError => e
       Rails.logger.error("WhatsApp event #{event.id} left for the sweep: #{e.class}")
-      Sentry.capture_exception(e, extra: { whatsapp_event_id: event.id })
+      WhatsappWebhook.report_quietly(e, whatsapp_event_id: event.id)
     end
 
     def reject!(reason, status: :unauthorized)

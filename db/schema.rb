@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_30_100900) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_110000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -219,7 +219,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100900) do
     t.text "error"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "handled_items", default: [], null: false
     t.index ["dedup_key"], name: "index_whatsapp_events_on_dedup_key", unique: true, where: "(dedup_key IS NOT NULL)"
+    t.index ["received_at"], name: "index_whatsapp_events_on_received_at"
     t.index ["received_at"], name: "index_whatsapp_events_unprocessed", where: "(processed_at IS NULL)"
   end
 

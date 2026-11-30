@@ -3,16 +3,22 @@
 # Meta). Called by the webhook request right after the save, and by the
 # sweep (`rake whatsapp:process_events`) for whatever the request left.
 #
-# - The event is claimed FOR UPDATE SKIP LOCKED: the request and the sweep
-#   never work on it together, and a processed event is left alone.
-# - Every handler is idempotent (the wamid is unique on messages, statuses
-#   rank, timestamps only move forward), so an event read again after a
-#   crash between two items finds the first one done.
+# - The event is claimed with a session advisory lock, taken without
+#   waiting: the request and the sweep never work on it together, and a
+#   processed event is left alone.
+# - Each item's transaction also records the item on the event
+#   (handled_items): an event read again after a crash, or because another
+#   item failed, skips what is done. Handlers are idempotent besides (the
+#   wamid is unique on messages, statuses rank, timestamps only move
+#   forward), for a crash between an item's work and its commit.
 # - An item that fails is rolled back alone and named in the event's error;
 #   the event stays unprocessed, so the sweep tries it again and the health
 #   check reports it after 10 minutes. The other items are kept.
 # - A line we don't know (its phone_number_id is on no PhoneLine) is never
 #   guessed: its items fail that way until the line is set up in Avo.
+#
+# Errors reach Sentry by class and backtrace only: their messages can hold
+# a number (a unique violation's DETAIL), and webhooks hold people's words.
 class WhatsappWebhook
   class UnknownLine < StandardError; end
 
@@ -24,20 +30,46 @@ class WhatsappWebhook
     @event_id = event_id
   end
 
+  # Namespace of the advisory locks, beside the event's id.
+  LOCK_NAMESPACE = 7_401
+
   # True when the event was processed now, false when another process holds
   # it, it was already processed, or an item failed.
   def process
-    WhatsappEvent.transaction do
-      event = WhatsappEvent.unprocessed.lock("FOR UPDATE SKIP LOCKED").find_by(id: @event_id)
+    return false unless WhatsappEvent.unprocessed.exists?(id: @event_id)
+    return false unless lock
+
+    begin
+      event = WhatsappEvent.unprocessed.find_by(id: @event_id)
       event ? process_items(event) : false
+    ensure
+      unlock
     end
   end
 
   private
 
+  def lock
+    connection.select_value("SELECT pg_try_advisory_lock(#{LOCK_NAMESPACE}, #{Integer(@event_id) & 0x7fffffff})")
+  end
+
+  def unlock
+    connection.select_value("SELECT pg_advisory_unlock(#{LOCK_NAMESPACE}, #{Integer(@event_id) & 0x7fffffff})")
+  end
+
+  def connection = WhatsappEvent.connection
+
   def process_items(event)
+    handled = event.handled_items.to_set
     errors = items(event.payload).each_with_index.filter_map do |(kind, value, item), index|
-      WhatsappEvent.transaction(requires_new: true) { handle(kind, value, item) }
+      key = item_key(kind, item, index)
+      next if handled.include?(key)
+
+      WhatsappEvent.transaction(requires_new: true) do
+        handle(kind, value, item)
+        WhatsappEvent.where(id: event.id).update_all([ "handled_items = handled_items || ?::jsonb", [ key ].to_json ])
+      end
+      handled << key
       nil
     rescue StandardError => e
       report(e, event, index, kind)
@@ -51,6 +83,13 @@ class WhatsappWebhook
       event.update!(error: errors.join("\n"))
       false
     end
+  end
+
+  # What names an item across deliveries of its event.
+  def item_key(kind, item, index)
+    return "#{kind}:#{index}" unless item.is_a?(Hash) && item["id"].present?
+
+    kind == :status ? "status:#{item['id']}:#{item['status']}:#{item['timestamp']}" : "message:#{item['id']}"
   end
 
   # [kind, change value, item] for each message and status of the payload.
@@ -104,7 +143,14 @@ class WhatsappWebhook
       Sentry.capture_message("WhatsApp webhook for a line we don't know", level: :error,
         fingerprint: [ "whatsapp-webhook-unknown-line" ], extra: { whatsapp_event_id: event.id, error: error.message })
     else
-      Sentry.capture_exception(error, extra: { whatsapp_event_id: event.id, item: index })
+      self.class.report_quietly(error, whatsapp_event_id: event.id, item: index)
     end
+  end
+
+  # An exception to Sentry without its message, which may quote a number.
+  def self.report_quietly(error, **extra)
+    Sentry.capture_message("WhatsApp processing failed: #{error.class}", level: :error,
+      fingerprint: [ "whatsapp-processing-failed", error.class.name ],
+      extra: extra.merge(backtrace: Array(error.backtrace).first(15)))
   end
 end
