@@ -10,6 +10,7 @@
 #  notes_updated_at      :datetime
 #  origin                :string           default("agent"), not null
 #  phone                 :string
+#  preferred_channel     :string
 #  sms_refused_at        :datetime
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
@@ -48,7 +49,7 @@ class Contact < ApplicationRecord
   belongs_to :created_by, class_name: "User", optional: true
   belongs_to :blocked_by, class_name: "User", optional: true
   # The person on the line as WhatsApp knows them, shared by every team's
-  # contact for them: their agreement to WhatsApp and their stop live there.
+  # contact for them: their window and whether WhatsApp reaches them.
   belongs_to :whatsapp_recipient, optional: true
 
   # Who brought the contact in: an agent, or an SMS from a number nobody had
@@ -67,6 +68,9 @@ class Contact < ApplicationRecord
   phony_normalize :phone
   validates :phone, presence: true, uniqueness: { scope: :team_id }, phony_plausible: true
   validates :email, uniqueness: { scope: :team_id }, allow_blank: true
+  # « Canal privilégié »: WhatsApp, SMS, or nil for the team's default.
+  validates :preferred_channel, inclusion: { in: Team::CHANNELS }, allow_nil: true
+  normalizes :preferred_channel, with: ->(channel) { channel.to_s.presence }
 
   before_update :update_notes_information, if: :notes_changed?
   # A corrected number is another person on WhatsApp: the link to the old
@@ -144,6 +148,16 @@ class Contact < ApplicationRecord
 
   def sms_refused?
     sms_refused_at.present?
+  end
+
+  # The channel the team starts on with this person: theirs, else the
+  # team's default. Nothing checks an agreement behind it: agents choose
+  # WhatsApp with the person's consent (operator's decision, 2026-11-30).
+  # It decides where we write first (ChannelRouting#starts_on_whatsapp?),
+  # never where we answer: a person who writes on WhatsApp is answered
+  # there while the window is open, whatever is chosen here.
+  def channel
+    preferred_channel.presence || team.default_channel
   end
 
   private

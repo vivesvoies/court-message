@@ -2,15 +2,16 @@
 #
 # Table name: teams
 #
-#  id            :bigint           not null, primary key
-#  address       :text
-#  archived_at   :datetime
-#  desc          :text
-#  name          :text             not null
-#  slug          :text             not null
-#  created_at    :datetime         not null
-#  updated_at    :datetime         not null
-#  phone_line_id :bigint
+#  id              :bigint           not null, primary key
+#  address         :text
+#  archived_at     :datetime
+#  default_channel :string           default("sms"), not null
+#  desc            :text
+#  name            :text             not null
+#  slug            :text             not null
+#  created_at      :datetime         not null
+#  updated_at      :datetime         not null
+#  phone_line_id   :bigint
 #
 # Indexes
 #

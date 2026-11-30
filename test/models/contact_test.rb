@@ -10,6 +10,7 @@
 #  notes_updated_at      :datetime
 #  origin                :string           default("agent"), not null
 #  phone                 :string
+#  preferred_channel     :string
 #  sms_refused_at        :datetime
 #  created_at            :datetime         not null
 #  updated_at            :datetime         not null
@@ -197,6 +198,29 @@ class ContactTest < ActiveSupport::TestCase
     assert_empty(Contact.with_phone(nil))
     assert_empty(Contact.with_phone(""))
     assert_equal([ contact ], Contact.where(phone: nil).to_a, "the row a nil lookup would find")
+  end
+end
+
+class ContactChannelTest < ActiveSupport::TestCase
+  test "the person's channel, else the team's default, SMS for every team unless said otherwise" do
+    contact = create(:contact)
+    assert_equal "sms", contact.channel
+
+    contact.team.update!(default_channel: "whatsapp")
+    assert_equal "whatsapp", contact.channel
+
+    contact.update!(preferred_channel: "sms")
+    assert_equal "sms", contact.channel
+  end
+
+  test "a channel is WhatsApp, SMS, or blank for the team's default" do
+    contact = create(:contact)
+
+    contact.update!(preferred_channel: "")
+    assert_nil contact.preferred_channel
+    assert_not build(:contact, preferred_channel: "pigeon").valid?
+    assert_not build(:team, default_channel: "pigeon").valid?
+    assert_not build(:team, default_channel: nil).valid?
   end
 end
 
