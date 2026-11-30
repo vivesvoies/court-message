@@ -287,12 +287,6 @@ class SmsGatewayHealthServiceIgnoresWhatsappTest < ActiveSupport::TestCase
     assert_empty(SmsGatewayHealthService.new.issues)
   end
 
-  private
-
-  def whatsapp_message(**attributes)
-    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp, **attributes)
-  end
-
   def test_reports_whatsapp_webhooks_left_unprocessed
     create(:whatsapp_event, received_at: 11.minutes.ago, error: "item 0 (message): boom")
     create(:whatsapp_event, received_at: 2.minutes.ago)
@@ -322,5 +316,11 @@ class SmsGatewayHealthServiceIgnoresWhatsappTest < ActiveSupport::TestCase
       assert_match "2026-11-25T10:00:00", issues.first.message
       assert_not_includes issues.map(&:subject), "line #{heard.phone}"
     end
+  end
+
+  private
+
+  def whatsapp_message(**attributes)
+    create(:outbound_message, conversation: @conversation, phone_line: @line, channel: :whatsapp, **attributes)
   end
 end
