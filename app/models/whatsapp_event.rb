@@ -62,6 +62,15 @@ class WhatsappEvent < ApplicationRecord
     { processed:, left: ids.size - processed }
   end
 
+  # Meta keeps messages 30 days; so do we, for replays and support. An
+  # unprocessed event is kept until it is processed: it may be the only
+  # copy of a message.
+  KEPT_FOR = 30.days
+
+  def self.purge!(now: Time.current)
+    where(received_at: ...now - KEPT_FOR).where.not(processed_at: nil).delete_all
+  end
+
   def processed?
     processed_at.present?
   end

@@ -4,4 +4,9 @@ namespace :whatsapp do
     results = WhatsappEvent.process_pending!
     puts "whatsapp: #{results[:processed]} event(s) processed, #{results[:left]} left"
   end
+
+  desc "Delete processed WhatsApp webhooks older than 30 days (run from cron)"
+  task purge_events: :environment do
+    puts "whatsapp: #{WhatsappEvent.purge!} event(s) deleted"
+  end
 end

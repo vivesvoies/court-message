@@ -87,4 +87,16 @@ class WhatsappEventTest < ActiveSupport::TestCase
 
     assert_equal({ processed: 0, left: 1 }, WhatsappEvent.process_pending!)
   end
+
+  test "deletes processed events after 30 days, never one still unprocessed" do
+    old = create(:whatsapp_event, received_at: 31.days.ago, processed_at: 31.days.ago)
+    stuck = create(:whatsapp_event, received_at: 31.days.ago)
+    recent = create(:whatsapp_event, received_at: 29.days.ago, processed_at: 29.days.ago)
+
+    assert_equal 1, WhatsappEvent.purge!
+
+    assert_not WhatsappEvent.exists?(old.id)
+    assert WhatsappEvent.exists?(stuck.id)
+    assert WhatsappEvent.exists?(recent.id)
+  end
 end
