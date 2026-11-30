@@ -143,4 +143,23 @@ class MessagesHelperTest < ActionView::TestCase
     assert_not whatsapp_sms_offer?(photo)
     assert_equal "WhatsApp n’a pas pu envoyer ce fichier, qui ne part jamais par SMS. Cliquez sur « Réessayer » quand la personne vous aura écrit sur WhatsApp.", message_channel_note(photo)
   end
+
+  test "counts SMS as the network bills them: 160 or 153 characters, 70 or 67 once one is outside the GSM alphabet" do
+    assert_equal 1, sms_count("a" * 160)
+    assert_equal 2, sms_count("a" * 161)
+    assert_equal 1, sms_count("é" * 160), "é is in the GSM alphabet"
+    assert_equal 2, sms_count("{" * 81), "an extension character counts twice"
+    assert_equal 1, sms_count("î" * 70)
+    assert_equal 2, sms_count("î" * 71)
+    assert_equal 3, sms_count(TeamTemplate::STANDARD.first[:body].sub("{{date}}", "mardi 1er décembre").sub("{{heure}}", "14 h 30")
+      .sub("{{conseiller}}", "Camille").sub("{{lieu}}", "au Pimms Médiation, 663 rue Neper à Nîmes"))
+  end
+
+  test "offers today, tomorrow and the next working days in one click" do
+    chips = reminder_date_chips(today: Date.new(2026, 12, 5))
+
+    assert_equal [ "Aujourd’hui", "lun. 7 déc.", "mar. 8 déc.", "mer. 9 déc.", "jeu. 10 déc.", "ven. 11 déc." ], chips.map(&:last),
+      "a Saturday: Sunday is left out"
+    assert_equal [ "Aujourd’hui", "Demain" ], reminder_date_chips(today: Date.new(2026, 12, 1)).first(2).map(&:last)
+  end
 end

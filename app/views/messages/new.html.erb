@@ -11,9 +11,28 @@
     
     <% routes = composer_routes(@message.conversation) %>
     <% blocked = routes.first.blocked? %>
+    <% team_templates = @message.conversation.team.team_templates.to_a %>
+    <%# Window closed, and we start with this person on WhatsApp: the team's
+        modèles first, a reminder being what can reach them there. %>
+    <% on_modeles = composer_opens_on_modeles?(@message.conversation, routes.first, team_templates) %>
     <div class="MessageForm__input-group">
       <div class="MessageForm__field cm-input-group <%= "cm-input-group--error" if @message.errors.any? %>">
-        <%= form.text_area :content, class: "cm-input cm-input--line #{"cm-input--error" if @message.errors.any?}", placeholder: t(".placeholder"), data: { message_box_target: "textarea" }, aria_label: t(".placeholder"), title: t(".placeholder") %>
+        <% if team_templates.any? %>
+          <%= tag.div class: "MessageForm__modeles", hidden: !on_modeles, data: { message_box_target: "picker" } do %>
+            <p class="MessageForm__modeles-title"><%= t(".team_modeles") %></p>
+            <% team_templates.each do |team_template| %>
+              <%= tag.button type: "button", class: "MessageForm__modele", data: { action: "message-box#pickModele",
+                    url: reminder_messages_path(conversation_id: @message.conversation_id, team_template_id: team_template.id) } do %>
+                <%= team_template.title %><small><%= team_template.summary %></small>
+              <% end %>
+            <% end %>
+            <%= tag.button routes.first.sms? ? t(".free_text_sms") : t(".free_text"), type: "button",
+                  class: "MessageForm__modele MessageForm__modele--free", data: { action: "message-box#freeText" } %>
+          <% end %>
+          <%= turbo_frame_tag "reminder_form", class: "MessageForm__reminder", data: { message_box_target: "reminderFrame" } %>
+        <% end %>
+        <%= form.text_area :content, class: "cm-input cm-input--line #{"cm-input--error" if @message.errors.any?}", placeholder: t(".placeholder"),
+              hidden: on_modeles, disabled: on_modeles, data: { message_box_target: "textarea" }, aria_label: t(".placeholder"), title: t(".placeholder") %>
         <%= form.hidden_field :conversation_id %>
         <%# Sent with a file, so a form sent again never sends it twice (MessagesController#save_once). %>
         <%= form.hidden_field :client_token, value: SecureRandom.uuid, data: { message_box_target: "token" } %>  
@@ -22,6 +41,10 @@
           channel line says WhatsApp. A file chosen before the window closed
           still goes with the form, and the server refuses it with why. %>
       <div class="MessageForm__attach">
+        <% if team_templates.any? %>
+          <%= tag.button type: "button", class: "cm-btn cm-btn--tertiary cm-icon-star MessageForm__attach-btn", title: t(".modeles"),
+                aria: { label: t(".modeles") }, data: { message_box_target: "modeleButton", action: "message-box#showModeles" } do %><% end %>
+        <% end %>
         <%= form.file_field :media, accept: WhatsappMedia::SENT_TYPES.keys.join(","), class: "MessageForm__file",
               id: "message_media", data: { message_box_target: "file", action: "change->message-box#fileChosen" } %>
         <%= tag.label for: "message_media", class: "cm-btn cm-btn--tertiary cm-icon-attachment MessageForm__attach-btn",

@@ -8,16 +8,111 @@ import { count } from "sms-length";
 // with a click. The line is replaced by a broadcast when that changes, and
 // switches by itself when a WhatsApp window closes. A photo or a PDF can be
 // joined only while it says WhatsApp.
+//
+// The team's modèles (« Rappel de rendez-vous ») replace the text box with
+// their form: the « Modèle » button opens the list (`picker`), a modèle
+// loads its form into `reminderFrame`, and the preview under it is
+// rendered by the server, as it will be sent, with its own channel line
+// (`reminderChannel`). « Texte libre » brings the text box back. The
+// composer opens on the list when the person's WhatsApp window is closed
+// and we start with them on WhatsApp.
 export default class extends Controller {
   static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway",
-    "file", "attach", "attachOff", "fileChosen", "fileName", "token"];
+    "file", "attach", "attachOff", "fileChosen", "fileName", "token",
+    "picker", "reminderFrame", "reminderChannel", "preview", "dateChip", "dateInput", "modeleButton"];
+
+  connect() {
+    this.openOnModeles = this.hasPickerTarget && !this.pickerTarget.hidden
+    this.mode = this.openOnModeles ? "picker" : "free"
+    this.showMode()
+  }
 
   disconnect() {
     clearTimeout(this.switchTimer)
+    clearTimeout(this.previewTimer)
   }
 
+  // « Modèle »: the list of the team's modèles, in place of the text box.
+  showModeles() {
+    this.clearReminder()
+    this.mode = "picker"
+    this.showMode()
+  }
+
+  pickModele(event) {
+    this.mode = "modele"
+    this.reminderFrameTarget.src = event.currentTarget.dataset.url
+    this.showMode()
+  }
+
+  freeText() {
+    this.clearReminder()
+    this.mode = "free"
+    this.showMode()
+    this.textareaTarget.focus()
+  }
+
+  // The form's inputs leave with it: a free text never carries a modèle.
+  clearReminder() {
+    if (!this.hasReminderFrameTarget) return
+    this.reminderFrameTarget.removeAttribute("src")
+    this.reminderFrameTarget.replaceChildren()
+  }
+
+  showMode() {
+    const free = this.mode === "free"
+    if (this.hasPickerTarget) this.pickerTarget.hidden = this.mode !== "picker"
+    if (this.hasTextareaTarget) {
+      this.textareaTarget.hidden = !free
+      this.textareaTarget.disabled = !free
+    }
+    if (this.hasChannelTarget) this.channelTarget.hidden = !free
+    if (this.hasCounterTarget) this.counterTarget.hidden = !free
+    if (free && this.hasChannelTarget) this.applyState(this.channelTarget.dataset.state)
+    else if (this.mode === "picker") this.applyState("picker")
+  }
+
+  reminderChannelTargetConnected(channel) {
+    if (this.mode === "modele") this.applyState(channel.dataset.state)
+  }
+
+  chooseDate(event) {
+    this.dateInputTarget.value = event.currentTarget.dataset.date
+    this.dateChanged()
+  }
+
+  dateChanged() {
+    this.dateChipTargets.forEach(chip => {
+      const on = chip.dataset.date === this.dateInputTarget.value
+      chip.classList.toggle("ReminderForm__chip--on", on)
+      chip.setAttribute("aria-pressed", on)
+    })
+    this.schedulePreview()
+  }
+
+  // The preview follows the fields, a moment after the last keystroke.
+  schedulePreview() {
+    if (this.mode !== "modele" || !this.hasPreviewTarget) return
+    clearTimeout(this.previewTimer)
+    this.previewTimer = setTimeout(() => {
+      const params = new URLSearchParams()
+      for (const [name, value] of new FormData(this.element)) {
+        if (name.startsWith("message[fields]")) params.append(name, value)
+      }
+      params.set("conversation_id", this.element.querySelector("[name='message[conversation_id]']").value)
+      params.set("team_template_id", this.element.querySelector("[name='message[team_template_id]']").value)
+      this.previewTarget.src = `${this.previewTarget.dataset.url}?${params}`
+    }, 200)
+  }
+
+  // A broadcast replaces the line when the person writes on WhatsApp or our
+  // SMS stop reaching them. The window just opened on the list of modèles:
+  // free text goes on WhatsApp now, so the text box comes back.
   channelTargetConnected(channel) {
-    this.applyState(channel.dataset.state)
+    if (this.mode === "picker" && channel.dataset.state === "whatsapp") this.mode = "free"
+    if (this.mode === "free" || this.mode === undefined) this.applyState(channel.dataset.state)
+    else channel.hidden = true
+    if (this.mode === "free" && this.hasTextareaTarget && this.textareaTarget.hidden) this.showMode()
     clearTimeout(this.switchTimer)
     const at = Date.parse(channel.dataset.switchAt)
     if (Number.isNaN(at)) return
@@ -31,15 +126,17 @@ export default class extends Controller {
     channel.replaceChildren(later.content.cloneNode(true))
     channel.dataset.state = channel.dataset.laterState
     delete channel.dataset.switchAt
-    this.applyState(channel.dataset.state)
+    if (this.mode === "free") this.applyState(channel.dataset.state)
   }
 
+  // "picker": nothing to send until a modèle or « Texte libre » is chosen.
   applyState(state) {
     this.state = state
-    if (this.hasSendTarget) this.sendTarget.hidden = state === "blocked"
+    const free = this.mode === "free"
+    if (this.hasSendTarget) this.sendTarget.hidden = state === "blocked" || state === "picker"
     if (this.hasSendAnywayTarget) this.sendAnywayTarget.hidden = state !== "blocked"
-    if (this.hasAttachTarget) this.attachTarget.hidden = state !== "whatsapp"
-    if (this.hasAttachOffTarget) this.attachOffTarget.hidden = state === "whatsapp"
+    if (this.hasAttachTarget) this.attachTarget.hidden = !free || state !== "whatsapp"
+    if (this.hasAttachOffTarget) this.attachOffTarget.hidden = !free || state === "whatsapp"
     this.input()
   }
 
@@ -48,7 +145,7 @@ export default class extends Controller {
       case "Enter":
         if (!event.altKey && !event.shiftKey) {
           event.preventDefault();
-          if (this.state === "blocked") return;
+          if (this.state === "blocked" || this.state === "picker") return;
           this.element.requestSubmit();
           return;
         }
@@ -56,6 +153,7 @@ export default class extends Controller {
     }
   }
   input() {
+    if (this.mode === "modele") return this.schedulePreview()
     if (!this.hasTextareaTarget) return
     const stats = count(this.textareaTarget.value);
     const sms = this.state !== "whatsapp"
@@ -68,11 +166,18 @@ export default class extends Controller {
       this.element.reset();
       this.fileChosen();
       this.renewToken();
+      // A reminder sent: back to where the composer opened.
+      if (this.mode === "modele") {
+        this.clearReminder()
+        this.mode = this.openOnModeles ? "picker" : "free"
+        this.showMode()
+      }
     }
     this.input();
   }
   beforeSubmit(event) {
-    if (this.textareaTarget.value.trim() === "" && !this.hasFile()) {
+    if (this.mode === "modele") return
+    if (this.mode === "picker" || (this.textareaTarget.value.trim() === "" && !this.hasFile())) {
       event.detail.formSubmission.stop();
     }
   }

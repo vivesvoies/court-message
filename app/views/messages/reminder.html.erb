@@ -1,0 +1,52 @@
+<%# The form of a team's modèle, inside the composer's form: one input per
+    field, then the preview, rendered by the server as it will be sent. %>
+<%= turbo_frame_tag "reminder_form", class: "MessageForm__reminder" do %>
+  <div class="ReminderForm">
+    <div class="ReminderForm__header">
+      <strong><%= @team_template.title %></strong>
+      <button type="button" class="ReminderForm__free" data-action="message-box#freeText"><%= t("messages.reminder.free_text") %></button>
+    </div>
+    <%= hidden_field_tag "message[team_template_id]", @team_template.id %>
+    <div class="ReminderForm__grid">
+      <% @team_template.fields.each do |field| %>
+        <% name = "message[fields][#{field['name']}]" %>
+        <% id = "reminder_#{field['name']}" %>
+        <div class="ReminderForm__field ReminderForm__field--<%= field['type'] %>">
+          <% case field["type"] %>
+          <% when "date" %>
+            <span class="ReminderForm__label" id="<%= id %>_label"><%= field["label"] %></span>
+            <div class="ReminderForm__chips" role="group" aria-labelledby="<%= id %>_label">
+              <% reminder_date_chips.each do |date, label| %>
+                <%= tag.button label, type: "button", class: "ReminderForm__chip",
+                      data: { action: "message-box#chooseDate", date: date.iso8601, message_box_target: "dateChip" } %>
+              <% end %>
+              <%= date_field_tag name, nil, id:, class: "ReminderForm__date", min: Time.zone.today.iso8601,
+                    aria: { label: t("messages.reminder.other_date") }, data: { message_box_target: "dateInput", action: "change->message-box#dateChanged" } %>
+            </div>
+          <% when "time" %>
+            <label for="<%= id %>" class="ReminderForm__label"><%= field["label"] %></label>
+            <%= time_field_tag name, nil, id:, step: 300, class: "ReminderForm__input" %>
+          <% when "member" %>
+            <label for="<%= id %>" class="ReminderForm__label"><%= field["label"] %></label>
+            <% members = @conversation.team.member_first_names %>
+            <%= select_tag name, options_for_select(members, @last_words[field["name"]]), id:, include_blank: t("messages.reminder.choose"),
+                  class: "ReminderForm__input" %>
+            <% if members.empty? %><p class="cm-hint-text"><%= t("messages.reminder.no_members") %></p><% end %>
+          <% when "place" %>
+            <label for="<%= id %>" class="ReminderForm__label"><%= field["label"] %></label>
+            <%= select_tag name, options_for_select(@conversation.team.places, @last_words[field["name"]]), id:,
+                  include_blank: t("messages.reminder.choose"), class: "ReminderForm__input" %>
+            <% if @conversation.team.places.empty? %><p class="cm-hint-text"><%= t("messages.reminder.no_places") %></p><% end %>
+          <% else %>
+            <label for="<%= id %>" class="ReminderForm__label"><%= field["label"] %></label>
+            <%= text_field_tag name, @last_words[field["name"]], id:, maxlength: TeamTemplate::TEXT_MAX, placeholder: field["placeholder"],
+                  class: "ReminderForm__input" %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <%= turbo_frame_tag "reminder_preview",
+          src: reminder_preview_messages_path(conversation_id: @conversation.id, team_template_id: @team_template.id, message: { fields: @last_words }),
+          data: { message_box_target: "preview", url: reminder_preview_messages_path } %>
+  </div>
+<% end %>

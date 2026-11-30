@@ -1,0 +1,34 @@
+<%# What the person will receive, word for word, its buttons when it goes
+    on WhatsApp, and the composer's channel line for it. %>
+<%= turbo_frame_tag "reminder_preview" do %>
+  <div class="ReminderForm__preview">
+    <span class="ReminderForm__preview-label"><%= t("messages.reminder.preview_label") %></span>
+    <p class="ReminderForm__preview-text"><%= @filled.content %></p>
+    <% if @route.whatsapp? %>
+      <% buttons = @route.template? ? @team_template.buttons : @team_template.reply_buttons %>
+      <div class="ReminderForm__buttons">
+        <% buttons.each do |button| %><span class="ReminderForm__button"><%= button["title"] %></span><% end %>
+      </div>
+    <% end %>
+  </div>
+  <% if (problems = @filled.errors.reject { |error| error.start_with?("Indiquez") }).any? %>
+    <ul class="ReminderForm__errors cm-error-text">
+      <% problems.each do |problem| %><li><%= problem %></li><% end %>
+    </ul>
+  <% end %>
+  <%= tag.div class: "MessageForm__channel ReminderForm__channel",
+        data: { message_box_target: "reminderChannel", state: composer_state(@route) } do %>
+    <% if @route.template? %>
+      <span class="MessageForm__channel-text"><%= whatsapp_logo %> <%= t("messages.reminder.channel_template", title: @team_template.title) %></span>
+    <% elsif @route.whatsapp? %>
+      <span class="MessageForm__channel-text"><%= whatsapp_logo %> <%= t("messages.new.channel_whatsapp") %></span>
+    <% elsif @route.sms? %>
+      <span class="MessageForm__channel-text"><%= t("messages.reminder.channel_sms_count", count: sms_count(@filled.content)) %></span>
+      <% if @route.reason == :reminder_unavailable %>
+        <span class="MessageForm__channel-text MessageForm__channel-text--warning"><%= t("messages.reminder.unavailable") %></span>
+      <% end %>
+    <% else %>
+      <span class="MessageForm__channel-text MessageForm__channel-text--blocked"><%= t("messages.blocked") %></span>
+    <% end %>
+  <% end %>
+<% end %>

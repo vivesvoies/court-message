@@ -24,6 +24,11 @@ Rails.application.routes.draw do
   end
 
   resources :messages, only: [ :new, :create ] do
+    # A team's modèle in the composer: its form, then its preview.
+    collection do
+      get :reminder
+      get :reminder_preview
+    end
     member do
       post :retry
       post :send_by_sms
