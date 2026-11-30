@@ -34,7 +34,7 @@ class TeamTemplateTest < ActiveSupport::TestCase
 
   test "says what is missing or wrong, and never renders a reminder for a past appointment" do
     assert_includes fill(date: "").errors, "Indiquez la date."
-    assert_includes fill(heure: "25:00").errors, "L’heure « heure » n’est pas valide."
+    assert_includes fill(heure: "25:00").errors, "L’heure n’est pas valide."
     assert_includes fill(conseiller: "Mallory").errors, "Choisissez le conseiller dans la liste."
     assert_includes fill(lieu: "chez moi").errors, "Choisissez le lieu dans la liste."
     assert_includes fill(date: "2026-11-30", heure: "08:59").errors, "Ce rendez-vous est déjà passé : vérifiez la date et l’heure."

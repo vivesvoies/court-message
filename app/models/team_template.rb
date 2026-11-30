@@ -181,7 +181,7 @@ class TeamTemplate < ApplicationRecord
       when "time"
         match = value.match(/\A(\d{1,2}):(\d{2})\z/)
         hour, minute = match && [ match[1].to_i, match[2].to_i ]
-        next errors << "L’heure « #{field['label'].downcase} » n’est pas valide." unless hour && hour < 24 && minute < 60
+        next errors << "#{time_noun(field).upcase_first} n’est pas valide." unless hour && hour < 24 && minute < 60
 
         times[name] = hour * 60 + minute
         words[name] = self.class.time_in_words(hour, minute)
@@ -234,11 +234,17 @@ class TeamTemplate < ApplicationRecord
   def field_noun(field)
     case field["type"]
     when "date" then "la date"
-    when "time" then "l’heure « #{field['label'].downcase} »"
+    when "time" then time_noun(field)
     when "member" then "le conseiller"
     when "place" then "le lieu"
     else "« #{field['label']} »"
     end
+  end
+
+  # « l’heure », or « l’heure de début » for a field labelled « Début ».
+  def time_noun(field)
+    label = field["label"].to_s.downcase
+    label == "heure" ? "l’heure" : "l’heure de #{label}"
   end
 
   def fields_are_well_formed

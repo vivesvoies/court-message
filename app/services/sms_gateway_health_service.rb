@@ -359,9 +359,11 @@ class SmsGatewayHealthService
   def unusable_whatsapp_templates
     accounts = PhoneLine.active.where.not(whatsapp_phone_number_id: nil).where.not(whatsapp_business_account_id: nil)
       .distinct.pluck(:whatsapp_business_account_id)
+    # One row per (account, modèle, language, variant): the unique index.
     WhatsappTemplate.where(whatsapp_business_account_id: accounts).where.not(template_key: nil).reject(&:usable?).map do |template|
       Issue.new(template.status == "pending" && template.category == "utility" ? :warning : :error, "WhatsApp template #{template.name}",
-        "not usable (#{template.status}, #{template.category}) since #{template.updated_at.iso8601}: its reminders go by SMS")
+        "not usable (#{template.status}, #{template.category}) since #{template.updated_at.iso8601}: its reminders go by SMS; " \
+        "if Meta deleted it for good, clear its « clé du modèle » in Avo")
     end
   end
 
