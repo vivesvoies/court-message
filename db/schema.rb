@@ -245,6 +245,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100900) do
   end
 
   create_table "whatsapp_templates", force: :cascade do |t|
+    t.string "whatsapp_business_account_id", null: false
     t.string "name", null: false
     t.string "language", null: false
     t.string "template_key"
@@ -253,8 +254,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_100900) do
     t.string "status", default: "pending", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["name", "language"], name: "index_whatsapp_templates_on_name_and_language", unique: true
-    t.index ["template_key", "language", "variant"], name: "index_whatsapp_templates_on_modele", unique: true, where: "(template_key IS NOT NULL)"
+    t.index ["whatsapp_business_account_id", "name", "language"], name: "index_whatsapp_templates_on_meta_name", unique: true
+    t.index ["whatsapp_business_account_id", "template_key", "language", "variant"], name: "index_whatsapp_templates_on_modele", unique: true, where: "(template_key IS NOT NULL)"
   end
 
   add_foreign_key "contacts", "teams"
