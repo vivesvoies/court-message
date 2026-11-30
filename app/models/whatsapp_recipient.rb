@@ -133,6 +133,63 @@ class WhatsappRecipient < ApplicationRecord
     last_inbound_at.present? && last_inbound_at > now - WINDOW
   end
 
+  # Whether an agent's words may go to them on WhatsApp now, free: inside
+  # the window, and not stopped, unless they wrote again since the stop
+  # (replies are allowed then; reminders are not until it is unticked).
+  def free_reply_possible?(now = Time.current)
+    window_open?(now) && (stopped_at.nil? || last_inbound_at > stopped_at)
+  end
+
+  # The person a contact is on a line, when known: the one the contact
+  # points at, else the one with the contact's number. Never looked up
+  # without a number.
+  def self.for_contact(contact, phone_line)
+    return nil unless contact && phone_line
+
+    linked = contact.whatsapp_recipient
+    return linked if linked && linked.phone_line_id == phone_line.id
+    return nil if contact.phone.blank?
+
+    find_by(phone_line:, phone: contact.phone)
+  end
+
+  # The same, created from the contact's number when missing (an advisor
+  # ticks a box for someone who never wrote), linked to the contact, and
+  # row-locked until the end of the transaction.
+  def self.lock_for_contact!(contact, phone_line)
+    found = for_contact(contact, phone_line)
+    recipient = found ? lock.find(found.id) : lock_for_inbound!(phone_line:, bsuid: nil, phone: contact.phone)
+    contact.update_columns(whatsapp_recipient_id: recipient.id) if contact.whatsapp_recipient_id.nil?
+    recipient
+  end
+
+  # « Ne plus écrire à cette personne sur WhatsApp », ticked by an agent:
+  # holds for every team on the line. Unticked, it is cleared.
+  def stop!(by:, at: Time.current)
+    update!(stopped_at: at, stopped_by: by) unless stopped?
+  end
+
+  def unstop!
+    update!(stopped_at: nil, stopped_by: nil) if stopped?
+  end
+
+  # « Accepte de recevoir nos messages sur WhatsApp », ticked by an advisor
+  # with the person present. An agreement the person gave by writing first
+  # stays theirs: the tick neither replaces nor clears it.
+  def opt_in_at_desk!(by:, at: Time.current)
+    return if opted_in_at.present?
+
+    update!(opted_in_at: at, opt_in_source: "desk", opted_in_by: by)
+  end
+
+  def withdraw_desk_opt_in!
+    update!(opted_in_at: nil, opt_in_source: nil, opted_in_by: nil) if opt_in_source == "desk"
+  end
+
+  def desk_opt_in?
+    opt_in_source == "desk" && opted_in_at.present?
+  end
+
   def unreachable?
     unreachable_at.present?
   end
