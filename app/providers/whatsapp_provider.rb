@@ -10,7 +10,10 @@
 #    check the kill switch and the cap per person, and reserve the price on
 #    the line's month (WhatsappSpend, locked). Insert the attempt,
 #    `pending`, with our reference. Commit.
-# 2. Call Meta, with that reference as biz_opaque_callback_data.
+# 2. Call Meta, with that reference as biz_opaque_callback_data. A file
+#    (photo, PDF) is first uploaded to Meta's media endpoint, which sends
+#    nothing to anyone: an upload that fails ends the attempt as « Message
+#    non distribué », and « Réessayer » uploads again.
 # 3. Record Meta's answer on the attempt and the message, and decide in the
 #    same transaction what follows a refusal (MetaErrors): SMS takes over,
 #    or « Message non distribué » with « Réessayer ».
@@ -60,8 +63,8 @@ class WhatsappProvider
     @client = client
   end
 
-  def submit(message, kind: "text")
-    kind = kind.to_s
+  def submit(message, kind: nil)
+    kind = (kind || (message.media? ? "media" : "text")).to_s
     raise ArgumentError, "unknown WhatsApp kind #{kind}" unless MessageAttempt::KINDS.include?(kind)
 
     # Built first: a message we can't put into words for Meta fails here,
@@ -71,6 +74,13 @@ class WhatsappProvider
 
     attempt = reserve(message, kind, reference)
     return attempt if attempt.is_a?(Result)
+
+    if kind == "media"
+      upload = upload(message)
+      return record(message, attempt, upload) unless upload.accepted?
+
+      body[body[:type].to_sym][:id] = upload.media_id
+    end
 
     answer = @client.send_message(phone_number_id: message.phone_line.whatsapp_phone_number_id, payload: body)
     record(message, attempt, answer)
@@ -161,8 +171,36 @@ class WhatsappProvider
     case kind
     when "text" then base.merge(type: "text", text: { body: message.content, preview_url: false })
     when "template" then base.merge(type: "template", template: template(message))
+    when "media" then base.merge(media_payload(message))
     else raise NotImplementedError, "WhatsApp #{kind} messages are not sent yet"
     end
+  end
+
+  # An image or a document, its id filled in once uploaded. The agent's
+  # words go as the caption.
+  def media_payload(message)
+    blob = message.media.blob || raise(ArgumentError, "message #{message.id} has no file")
+    caption = message.media_info["caption"].presence
+    if WhatsappMedia::SENT_TYPES[blob.content_type] == "image"
+      { type: "image", image: { caption: }.compact }
+    elsif WhatsappMedia::SENT_TYPES[blob.content_type] == "document"
+      { type: "document", document: { filename: blob.filename.sanitized, caption: }.compact }
+    else
+      raise ArgumentError, "message #{message.id} has a file WhatsApp can't send"
+    end
+  end
+
+  # The file, handed to Meta. Whatever goes wrong, nothing reached the
+  # person: a lost answer counts as never sent.
+  def upload(message)
+    blob = message.media.blob
+    answer = blob.open do |file|
+      @client.upload_media(phone_number_id: message.phone_line.whatsapp_phone_number_id, io: file,
+        content_type: blob.content_type, filename: blob.filename.sanitized)
+    end
+    answer.undetermined? ? WhatsappClient::Answer.new(outcome: :not_sent, error_title: answer.error_title) : answer
+  rescue StandardError => e
+    WhatsappClient::Answer.new(outcome: :not_sent, error_title: "media upload: #{e.class.name}")
   end
 
   # The Meta template a reminder goes with, its fields as named

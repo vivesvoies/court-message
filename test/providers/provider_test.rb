@@ -39,6 +39,12 @@ class ProviderTest < ActiveSupport::TestCase
     assert(VonageProvider < Provider)
   end
 
+  test "never sends a message with a file as an SMS" do
+    message = build(:outbound_message, media_status: "attached")
+
+    assert_raises(ArgumentError) { Provider.for(message) }
+  end
+
   test "a provider that forgets to submit says so" do
     assert_raises(NotImplementedError) { Class.new(Provider).new.submit(from: "a", to: "b", content: "c") }
   end

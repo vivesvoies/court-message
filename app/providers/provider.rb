@@ -8,6 +8,8 @@ class Provider
   # for one is a bug, raised rather than routed.
   def self.for(message)
     raise ArgumentError, "no provider sends #{message.channel} messages yet" unless message.sms_channel?
+    # SMS can't carry a file: a message with one is never sent as an SMS.
+    raise ArgumentError, "message #{message.id} has a file, which SMS can't carry" if message.media?
 
     for_sms_line(message.phone_line)
   end

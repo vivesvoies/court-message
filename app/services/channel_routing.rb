@@ -12,6 +12,9 @@
 #    (Contact#sms_refused?): then nothing goes by default, and the agent
 #    may still send it by SMS (`sms_anyway`).
 #
+# A message with a file (a photo, a PDF) goes on WhatsApp in the window, or
+# nowhere: SMS can't carry it, whatever the agent asks.
+#
 # A decision with no channel is `blocked?`: the message is not sent.
 class ChannelRouting
   Decision = Struct.new(:channel, :kind, :phone_line, :pinned, :reason, keyword_init: true) do
@@ -27,6 +30,7 @@ class ChannelRouting
   end
 
   def decide
+    return media if @message.media?
     return pinned if @message.channel_pinned?
     return Decision.new(channel: "whatsapp", kind: "text", phone_line: whatsapp_line, pinned: false, reason: :window_open) if free_reply?
     if contact&.sms_refused?
@@ -55,6 +59,15 @@ class ChannelRouting
 
   def free_reply?
     recipient.present? && recipient.free_reply_possible?(@now)
+  end
+
+  # A file's message stays on WhatsApp, pinned or not, and only while the
+  # window is open (the line it already has, on « Réessayer »).
+  def media
+    return Decision.new(channel: nil, reason: :media_needs_whatsapp) unless free_reply?
+
+    line = @message.whatsapp_channel? && @message.phone_line ? @message.phone_line : whatsapp_line
+    Decision.new(channel: "whatsapp", kind: "media", phone_line: line, pinned: @message.channel_pinned?, reason: :window_open)
   end
 
   def pinned

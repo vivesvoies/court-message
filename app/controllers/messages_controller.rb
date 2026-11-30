@@ -14,13 +14,15 @@ class MessagesController < ApplicationController
 
     @message.sender = Current.user
     @conversation = @message.conversation
+    return handle_response_with_errors unless take_file(params.dig(:message, :media))
 
     # The way it goes is decided now, once, and shown on the bubble. A person
     # our SMS don't reach, outside a WhatsApp window, gets nothing unless the
-    # agent asked for the SMS anyway (« Envoyer quand même »).
+    # agent asked for the SMS anyway (« Envoyer quand même »). A file goes
+    # on WhatsApp or not at all.
     route = ChannelRouting.new(@message, sms_anyway: params[:sms_anyway].present?).decide
     if route.blocked?
-      @message.errors.add(:base, I18n.t("messages.blocked"))
+      @message.errors.add(:base, I18n.t(route.reason == :media_needs_whatsapp ? "messages.media_needs_whatsapp" : "messages.blocked"))
       return handle_response_with_errors
     end
     apply_route(route)
@@ -59,18 +61,26 @@ class MessagesController < ApplicationController
       lost = WhatsappProvider.answer_lost?(@message)
       next false unless @message.retryable? || lost
 
+      # Routed again, as a new message would be: a WhatsApp window may have
+      # closed since. A channel pinned (by the agent, or by SMS taking over)
+      # stays. An agent asking again for an SMS gets it, refused or not. A
+      # file waits for the person to write on WhatsApp again.
+      route = ChannelRouting.new(@message, sms_anyway: true).decide
+      next :media_needs_whatsapp if route.blocked?
+
       # The lost attempt is settled by hand: it no longer blocks a new one,
       # and a late webhook for it lands on it, never on the message.
       @message.attempts.pending.update_all(status: "abandoned", updated_at: Time.current) if lost
       @message.prepare_retry
       @message.status = :unsent
-      # Routed again, as a new message would be: a WhatsApp window may have
-      # closed since. A channel pinned (by the agent, or by SMS taking over)
-      # stays. An agent asking again for an SMS gets it, refused or not.
-      apply_route(ChannelRouting.new(@message, sms_anyway: true).decide)
+      apply_route(route)
       @message.save!
     end
     return head :unprocessable_entity unless retrying
+    if retrying == :media_needs_whatsapp
+      flash.now[:notice] = I18n.t("messages.media_needs_whatsapp")
+      return render :create, formats: :turbo_stream, status: :unprocessable_entity
+    end
 
     OutboundMessagesService.new(@message).submit!
 
@@ -88,7 +98,8 @@ class MessagesController < ApplicationController
     @message = Message.find(params[:id])
     authorize! :create, @message
 
-    switched = if !@message.whatsapp_channel? || @message.conversation.contact.sms_refused?
+    # SMS can't carry a file.
+    switched = if !@message.whatsapp_channel? || @message.media? || @message.conversation.contact.sms_refused?
       nil
     elsif @message.failed_status?
       # Meta refused its last attempt: nothing is out on WhatsApp.
@@ -113,6 +124,38 @@ class MessagesController < ApplicationController
     @message.channel = route.channel
     @message.channel_pinned = route.pinned
     @message.phone_line = route.phone_line if route.whatsapp?
+  end
+
+  # The photo or PDF joined to the message, if any: read from its bytes,
+  # within Meta's limits. The agent's words go with it as its caption.
+  # False, with the error on the message, when it can't go.
+  def take_file(upload)
+    return true if upload.blank?
+
+    unless upload.respond_to?(:tempfile)
+      @message.errors.add(:base, I18n.t("messages.media_errors.type"))
+      return false
+    end
+    type = WhatsappMedia.detect(upload.tempfile)
+    kind = WhatsappMedia::SENT_TYPES[type]
+    max = kind == "image" ? WhatsappMedia::MAX_SENT_IMAGE_BYTES : WhatsappMedia::MAX_BYTES
+    if kind.nil?
+      @message.errors.add(:base, I18n.t("messages.media_errors.type"))
+    elsif upload.size > max
+      @message.errors.add(:base, I18n.t("messages.media_errors.too_big", max: helpers.number_to_human_size(max, locale: :fr)))
+    end
+    return false if @message.errors.any?
+
+    filename = ActiveStorage::Filename.new(upload.original_filename.presence || "fichier.#{WhatsappMedia::EXTENSIONS[type]}").sanitized
+    @message.media.attach(io: upload.tempfile, filename:, content_type: type, identify: false,
+      metadata: { "identified" => true, "analyzed" => true })
+    caption = @message.content.to_s.strip.presence
+    @message.media_status = "attached"
+    @message.provider_info = (@message.provider_info || {}).merge(
+      "media" => { "kind" => kind, "caption" => caption, "filename" => (filename if kind == "document") }.compact
+    )
+    @message.content = caption || @message.media_content
+    true
   end
 
   def message_params

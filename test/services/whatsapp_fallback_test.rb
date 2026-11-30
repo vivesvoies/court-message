@@ -26,6 +26,20 @@ class WhatsappFallbackTest < ActiveSupport::TestCase
     assert_equal [ message ], @line.sms_gateway.claim_messages!.to_a
   end
 
+  test "a message with a file is never switched to SMS: « Message non distribué », « Réessayer »" do
+    conversation = whatsapp_conversation(line: whatsapp_line(provider: "sms_gateway", sms_gateway: create(:sms_gateway)))
+    message, attempt = accepted_message(conversation)
+    message.update_columns(media_status: "attached")
+
+    assert_equal :undelivered, WhatsappFallback.take_over!(message, attempt:, reason: :test)
+
+    message.reload
+    assert message.whatsapp_channel?
+    assert message.failed_status?
+    assert_nil message.outbound_uuid
+    assert_empty @line.sms_gateway.claim_messages!.to_a, "nothing for the Pi"
+  end
+
   test "the SMS takes the team's SMS route: the fallback line when the WhatsApp line's gateway is down" do
     fallback = create(:phone_line)
     conversation = whatsapp_conversation(line: whatsapp_line(provider: "sms_gateway", sms_gateway: create(:sms_gateway), fallback_phone_line: fallback))

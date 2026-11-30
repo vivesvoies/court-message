@@ -46,7 +46,7 @@ class MessageAttempt < ApplicationRecord
   CHANNELS = %w[sms whatsapp].freeze
   # What was sent: free text or buttons inside the window, a Meta template,
   # or the knock that asks the person to open a held message.
-  KINDS = %w[text interactive template knock].freeze
+  KINDS = %w[text media interactive template knock].freeze
   # pending: no answer from the provider yet (also after a timeout);
   # refused: the provider said no at once, nothing was sent;
   # accepted: the provider took it, with its id; then what its webhooks say;

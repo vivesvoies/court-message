@@ -46,9 +46,9 @@ module MessagesHelper
 
   # A WhatsApp message Meta took but has not delivered (once unconfirmed),
   # or refused for a while: « Envoyer par SMS », unless our SMS don't reach
-  # the person.
+  # the person, nor for a file, which SMS can't carry.
   def whatsapp_sms_offer?(message)
-    message.whatsapp_channel? && (message.submitted_status? || message.failed_status?) &&
+    message.whatsapp_channel? && !message.media? && (message.submitted_status? || message.failed_status?) &&
       !message.conversation.contact.sms_refused?
   end
 
@@ -56,6 +56,7 @@ module MessagesHelper
   # WhatsApp, and the WhatsApp copy arrived after all.
   def message_channel_note(message)
     info = message.provider_info || {}
+    return t("messages.media_not_by_sms") if message.retryable? && info.dig("whatsapp_fallback", "no_sms")
     return nil unless message.sms_channel? && info["whatsapp_fallback"]
 
     arrived = info["whatsapp_arrived_at"] && Time.zone.parse(info["whatsapp_arrived_at"])

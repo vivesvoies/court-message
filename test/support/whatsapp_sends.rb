@@ -7,12 +7,21 @@ module WhatsappSends
   include WhatsappWebhooks
 
   class FakeClient
-    attr_reader :calls
+    attr_reader :calls, :uploads
+    # What Meta answers to a file's upload (WhatsappClient#upload_media).
+    attr_accessor :upload_answer
 
     def initialize(*answers, &during)
       @answers = answers
       @during = during
       @calls = []
+      @uploads = []
+      @upload_answer = WhatsappClient::Answer.new(outcome: :accepted, media_id: "media.uploaded", http_status: 200)
+    end
+
+    def upload_media(phone_number_id:, io:, content_type:, filename:)
+      @uploads << { phone_number_id:, bytes: io.read, content_type:, filename: }
+      @upload_answer
     end
 
     def send_message(phone_number_id:, payload:)
