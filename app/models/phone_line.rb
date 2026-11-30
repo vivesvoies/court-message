@@ -91,6 +91,37 @@ class PhoneLine < ApplicationRecord
     whatsapp_phone_number_id.present?
   end
 
+  # Whether messages may leave on WhatsApp from this line now: it has a
+  # WhatsApp number, is active, and Meta did not turn us down for the whole
+  # line (see pause_whatsapp!).
+  def whatsapp_usable?
+    whatsapp? && active? && whatsapp_paused_at.nil?
+  end
+
+  # The line a team's WhatsApp messages leave from: the team's own line or
+  # the default one, as for SMS, but never a fallback line: WhatsApp needs
+  # no gateway, and its number is the line's own.
+  def self.whatsapp_line_for(team)
+    line = with_whatsapp_for(team)
+    line if line&.whatsapp_usable?
+  end
+
+  # The same line whether or not it may send now: what agents record about
+  # a person there (a stop, an agreement) holds through a pause.
+  def self.with_whatsapp_for(team)
+    line = team&.phone_line || default_line
+    line if line&.whatsapp?
+  end
+
+  # Meta refused a send for a reason that holds for the whole line (token,
+  # account, payment): WhatsApp stops on the line, messages go by SMS, until
+  # a super admin clears whatsapp_paused_at in Avo. Returns true only for
+  # the call that paused it, so super admins are told once.
+  def pause_whatsapp!(reason, at: Time.current)
+    PhoneLine.where(id:, whatsapp_paused_at: nil)
+      .update_all(whatsapp_paused_at: at, whatsapp_paused_reason: reason.to_s.truncate(250), updated_at: at) == 1
+  end
+
   def self.default_line
     find_by(default: true)
   end
