@@ -73,7 +73,7 @@ class RemindersTest < ApplicationSystemTestCase
     # The tap opened the window: free text on WhatsApp, the modèles a click away.
     visit team_conversation_url(@conversation.team, @conversation)
     assert_selector "textarea[name='message[content]']"
-    find("button[title='Modèle']").click
+    find("button[title='Modèles de l’équipe et texte libre']").click
     find(".MessageForm__modele", text: "Rappel de rendez-vous").click
     assert_selector ".ReminderForm__channel[data-state=whatsapp]", text: /\A\s*WhatsApp\s*\z/
     click_on "Texte libre"
@@ -96,7 +96,7 @@ class RemindersTest < ApplicationSystemTestCase
     assert_selector ".Message__note", text: /Arrivé aussi sur WhatsApp à \d+ h \d\d\./
     assert_selector ".Message__note", text: "Rappel non remis avant le rendez-vous."
     shot "04-thread-fallbacks"
-    find("button[title='Modèle']").click
+    find("button[title='Modèles de l’équipe et texte libre']").click
     find(".MessageForm__modele", text: "Rappel de rendez-vous").click
     assert_selector ".ReminderForm__channel[data-state=sms]", text: "SMS · 3 SMS"
     shot "05-reminder-form-by-sms"

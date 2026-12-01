@@ -344,7 +344,7 @@ fr:
       send_anyway: "Envoyer quand même"
       channel_whatsapp: "WhatsApp"
       channel_sms: "SMS"
-      modeles: "Modèle"
+      modeles: "Modèles de l’équipe et texte libre"
       team_modeles: "Modèles de l’équipe"
       free_text: "Texte libre"
       free_text_sms: "Texte libre, par SMS"

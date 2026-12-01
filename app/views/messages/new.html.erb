@@ -72,7 +72,7 @@
           still goes with the form, and the server refuses it with why. %>
       <div class="MessageForm__attach">
         <% if picker %>
-          <%= tag.button type: "button", class: "cm-btn cm-btn--tertiary cm-icon-star MessageForm__attach-btn", title: t(".modeles"),
+          <%= tag.button type: "button", class: "cm-btn cm-btn--tertiary cm-icon-modeles MessageForm__attach-btn", title: t(".modeles"),
                 aria: { label: t(".modeles") }, data: { message_box_target: "modeleButton", action: "message-box#showModeles" } do %><% end %>
         <% end %>
         <%= form.file_field :media, accept: WhatsappMedia::SENT_TYPES.keys.join(","), class: "MessageForm__file",
