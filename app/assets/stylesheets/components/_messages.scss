@@ -234,13 +234,14 @@
   font-weight: bold;
 }
 
-// The buttons the person sees under a reminder on WhatsApp.
+// The buttons the person sees under a reminder on WhatsApp: small pills on
+// one row, wrapping only when they must.
 .Message__buttons,
 .ReminderForm__buttons {
   display: flex;
   flex-wrap: wrap;
   gap: .25rem;
-  margin-top: .25rem;
+  margin-top: .3rem;
   width: 100%;
 }
 
@@ -248,13 +249,76 @@
   justify-content: flex-end;
 }
 
-.Message__button,
-.ReminderForm__button {
+.TemplateButton {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
   border: 1px solid #25a35a;
   color: #1c6b3e;
   background: var(--color-white);
   border-radius: 1rem;
-  padding: 0 .625rem;
-  font-size: .8rem;
-  line-height: 1.5rem;
+  padding: 0 .5rem;
+  font-size: .75rem;
+  font-style: normal;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.TemplateButton .TemplateButton__icon,
+.TemplateButton .TemplateButton__icon::before {
+  --icon-size: .75rem;
+  vertical-align: 0;
+}
+
+.TemplateButton__icon {
+  display: inline-flex;
+}
+
+// The team's modèle a reminder was written from, after its time: quiet.
+.Message__modele {
+  color: var(--text-tertiary);
+  font-size: .85em;
+  font-style: normal;
+  white-space: nowrap;
+
+  &::before {
+    content: "· ";
+  }
+}
+
+// What is said under our messages may run wider than the bubble, to the
+// left, rather than pile up in a narrow column.
+.Message--outbound .Message__metadata,
+.Message--outbound .Message__buttons {
+  width: max-content;
+  max-width: 150%;
+  // As wide as the thread allows (MessageList is their container).
+  max-width: calc(100cqw - 2rem);
+}
+
+.MessageList {
+  container-type: inline-size;
+}
+
+// What a knock announced (« Annoncé au sujet de … »): quiet too.
+.Message__metadata > .Message__note--quiet {
+  color: var(--text-tertiary);
+  font-style: normal;
+}
+
+// A message held behind a knock: what it waits for, on its own line, and
+// wrapping on a phone.
+.Message--held {
+  .Message__status {
+    display: block;
+    font-size: .85em;
+
+    &::before {
+      content: none;
+    }
+  }
+
+  .Message__status-text {
+    white-space: normal;
+  }
 }

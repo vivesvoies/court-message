@@ -1,0 +1,8 @@
+<%# Locals: (buttons:, css:) The buttons the person sees under a reminder on
+    WhatsApp, as small pills on one row; the one that calls the team with a
+    phone. %>
+<%= tag.div class: css do %>
+  <% buttons.each do |button| %>
+    <%= tag.span class: [ "TemplateButton", css.delete_suffix("s") ] do %><% if button["type"] == "phone" %><i class="TemplateButton__icon cm-icon-phone" aria-hidden="true"></i><% end %><%= button["title"] %><% end %>
+  <% end %>
+<% end %>

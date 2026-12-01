@@ -6,9 +6,7 @@
     <p class="ReminderForm__preview-text"><%= @filled.content %></p>
     <% if @route.whatsapp? %>
       <% buttons = @route.template? ? @team_template.buttons : @team_template.reply_buttons %>
-      <div class="ReminderForm__buttons">
-        <% buttons.each do |button| %><span class="ReminderForm__button"><%= button["title"] %></span><% end %>
-      </div>
+      <%= render "messages/buttons", buttons:, css: "ReminderForm__buttons" %>
     <% end %>
   </div>
   <% if (problems = @filled.errors.reject { |error| error.start_with?("Indiquez") }).any? %>

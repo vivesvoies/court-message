@@ -1,7 +1,8 @@
 <%# Locals: wrap_in: tag to wrap the message into. Defaults to :li. Could be :div. %>
 <% tag = (defined?(wrap_in) && wrap_in.present?) ? wrap_in : :li %>
 
-<%= content_tag tag, id: dom_id(message), class: ["Message Message--#{message.status} Message--#{message.direction} Message--#{message.channel}", ("Message--read" if message.read_at)] do %>
+<%= content_tag tag, id: dom_id(message), class: ["Message Message--#{message.status} Message--#{message.direction} Message--#{message.channel}",
+      ("Message--read" if message.read_at), ("Message--held" if message.held?)] do %>
   <div class="Message__sender">
     <%= message.sender %>
   </div>
@@ -23,14 +24,16 @@
   <%# A reminder on WhatsApp: the buttons the person sees under it. %>
   <% if message.team_template && message.whatsapp_channel? && message.direction == :outbound %>
     <% buttons = message.whatsapp_template_id ? message.team_template.buttons : message.team_template.reply_buttons %>
-    <div class="Message__buttons">
-      <% buttons.each do |button| %><span class="Message__button"><%= button["title"] %></span><% end %>
-    </div>
+    <%= render "messages/buttons", buttons:, css: "Message__buttons" %>
   <% end %>
   <div class="Message__metadata">
     <div class="Message__timestamp">
       <%= whatsapp_logo if message.whatsapp_channel? %>
       <%= time_stamp_for message.created_at %>
+      <%# A reminder: the team's modèle it was written from, quietly. %>
+      <% if message.team_template && message.direction == :outbound %>
+        <span class="Message__modele" title="<%= t("messages.from_modele", title: message.team_template.title) %>"><%= message.team_template.title %></span>
+      <% end %>
     </div>
     <% if (status = message_status_label(message)) %>
       <%# A page left open switches "on its way" to "not confirmed", and a
@@ -77,11 +80,8 @@
         <%= link_to t("messages.send_by_sms"), send_by_sms_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
       <% end %>
     <% end %>
-    <% if message.team_template && message.direction == :outbound %>
-      <div class="Message__note"><%= t("messages.from_modele", title: message.team_template.title) %></div>
-    <% end %>
     <% if message.knock_info["subject"] && message.direction == :outbound && (message.held? || message.whatsapp_channel?) %>
-      <div class="Message__note"><%= t("messages.knock_subject", subject: message.knock_info["subject"]) %></div>
+      <div class="Message__note Message__note--quiet"><%= t("messages.knock_subject", subject: message.knock_info["subject"]) %></div>
     <% end %>
     <% if (note = message_channel_note(message)) %>
       <div class="Message__note"><%= note %></div>
