@@ -43,7 +43,7 @@ fr:
         one: "L’utilisateur"
         other: "Les utilisateurs"
         default_template:
-          title: "Example de template"
+          title: "Exemple de texte"
           content: "Bonjour, ceci est un exemple de texte enregistré. Vous pouvez le modifier, et garder ainsi des réponses toutes prêtes pour les demandes qui reviennent souvent."
     attributes:
       user:
