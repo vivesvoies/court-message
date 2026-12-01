@@ -42,7 +42,7 @@ class MessagesKnockControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "input[name='message[knock]'][disabled]"
     assert_select "[data-message-box-target=knockChannel][hidden]",
-      text: /la personne devra appuyer sur « Lire la réponse » pour lire votre message/
+      text: /la personne appuiera sur « Lire la réponse »/
   end
 
   test "a person our SMS don't reach: only « par WhatsApp »" do

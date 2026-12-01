@@ -96,7 +96,8 @@
         <%= render "messages/channel", conversation: @message.conversation, routes: %>
         <% if knock %>
           <%= tag.div class: "MessageForm__channel", hidden: true, data: { message_box_target: "knockChannel", state: "whatsapp" } do %>
-            <span class="MessageForm__channel-text"><%= whatsapp_logo %> <%= t(".channel_knock", button: WhatsappKnock::TEMPLATES[knock.name]) %></span>
+            <% knock_line = t(".channel_knock", button: WhatsappKnock::TEMPLATES[knock.name]) %>
+            <span class="MessageForm__channel-text MessageForm__channel-text--one-line" title="<%= knock_line %>"><%= whatsapp_logo %> <%= knock_line %></span>
           <% end %>
         <% end %>
         <%# An agent's choice, never a default: a click, not the Enter key. %>

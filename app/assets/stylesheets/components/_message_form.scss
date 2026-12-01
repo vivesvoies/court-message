@@ -96,6 +96,17 @@
 .MessageForm__channel {
   font-size: .85rem;
   min-height: 1.25rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+// « WhatsApp · la personne appuiera sur « Lire la réponse » »: one line,
+// cut with an ellipsis on a narrow screen (the whole line in its title).
+.MessageForm__channel-text--one-line {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .MessageForm__channel-text .WhatsappLogo {

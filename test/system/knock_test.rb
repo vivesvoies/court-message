@@ -34,7 +34,7 @@ class KnockTest < ApplicationSystemTestCase
     find(".MessageForm__modele--free", text: "par WhatsApp (la personne devra appuyer pour le lire)").click
     assert_selector ".MessageForm__knock", visible: true
     assert_selector ".MessageForm__channel[data-state=whatsapp]",
-      text: "WhatsApp · la personne devra appuyer sur « Lire la réponse » pour lire votre message"
+      text: "WhatsApp · la personne appuiera sur « Lire la réponse »"
     select "vos démarches", from: "Au sujet de"
     fill_in "message[content]", with: "Bonjour Madame Haddad, votre dossier CAF est complet : vous pouvez venir le déposer jeudi."
     shot "02-composer-knock"

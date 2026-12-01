@@ -351,7 +351,7 @@ fr:
       free_text_by_sms: "par SMS"
       free_text_by_whatsapp: "par WhatsApp (la personne devra appuyer pour le lire)"
       knock_subject: "Au sujet de"
-      channel_knock: "WhatsApp · la personne devra appuyer sur « %{button} » pour lire votre message"
+      channel_knock: "WhatsApp · la personne appuiera sur « %{button} »"
       close_modeles: "Fermer la liste des modèles"
     reminder:
       free_text: "Texte libre"
