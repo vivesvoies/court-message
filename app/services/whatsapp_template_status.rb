@@ -104,6 +104,7 @@ module WhatsappTemplateStatus
       template = WhatsappTemplate.find_by(whatsapp_business_account_id: account_id, name:, language:)
       if template
         counts[:changed] += 1 if apply!(template, status: meta["status"], category: meta["category"], source: :sync)
+        counts[:linked] += 1 if link_to_modele!(template)
       elsif (created = create_from(account_id, meta))
         counts[:created] += 1 if created.persisted?
       end
@@ -114,6 +115,19 @@ module WhatsappTemplateStatus
 
       counts[:changed] += 1 if apply!(template, status: "deleted", source: :sync)
     end
+  end
+
+  # A template seen before its modèle was installed: it backs the modèle of
+  # the same key once one exists, unless another template on the account
+  # already backs it. Without this, a team given its reminders after the
+  # first sync would never find their templates.
+  def self.link_to_modele!(template)
+    return false if template.template_key.present? || !TeamTemplate.exists?(key: template.name)
+    return false if WhatsappTemplate.exists?(whatsapp_business_account_id: template.whatsapp_business_account_id,
+      template_key: template.name, language: template.language, variant: template.variant)
+
+    template.update!(template_key: template.name)
+    true
   end
 
   # A template made in WhatsApp Manager that we don't have yet. It backs
@@ -144,5 +158,5 @@ module WhatsappTemplateStatus
       Sentry.capture_message("WhatsApp template email failed: #{e.class}", level: :error)
     end
   end
-  private_class_method :sync_account, :create_from, :report
+  private_class_method :sync_account, :create_from, :link_to_modele!, :report
 end

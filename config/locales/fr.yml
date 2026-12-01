@@ -348,6 +348,10 @@ fr:
       team_modeles: "Modèles de l’équipe"
       free_text: "Texte libre"
       free_text_sms: "Texte libre, par SMS"
+      free_text_by_sms: "par SMS"
+      free_text_by_whatsapp: "par WhatsApp (la personne devra appuyer pour le lire)"
+      knock_subject: "Au sujet de"
+      channel_knock: "WhatsApp · la personne devra appuyer sur « %{button} » pour lire votre message"
       close_modeles: "Fermer la liste des modèles"
     reminder:
       free_text: "Texte libre"
@@ -372,6 +376,8 @@ fr:
       unconfirmed: "Envoi non confirmé"
       delivered: "Envoyé"
       read: "Lu"
+      held: "En attente : la personne doit appuyer sur « %{button} »"
+      untapped: "Pas encore lu : la personne n’a pas appuyé sur le bouton"
     retry: "↺ Réessayer"
     send_by_sms: "Envoyer par SMS"
     media_needs_whatsapp: "Envoi impossible : les photos et PDF ne partent que sur WhatsApp, quand la personne a écrit depuis moins de 24 heures. Ils ne partent jamais par SMS."
@@ -388,6 +394,7 @@ fr:
     reminder_too_late: "Rappel non remis avant le rendez-vous."
     in_reply_to: "En réponse à :"
     from_modele: "Modèle « %{title} »"
+    knock_subject: "Annoncé au sujet de « %{subject} »"
     media:
       photo: "Photo"
       open_photo: "Ouvrir la photo"

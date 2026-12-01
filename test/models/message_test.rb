@@ -9,6 +9,7 @@
 #  content              :string
 #  event_at             :datetime
 #  fields               :jsonb
+#  held_at              :datetime
 #  media_status         :string
 #  outbound_uuid        :uuid
 #  provider_info        :jsonb
@@ -28,6 +29,7 @@
 # Indexes
 #
 #  index_messages_on_conversation_id              (conversation_id)
+#  index_messages_on_held_at                      (held_at) WHERE (held_at IS NOT NULL)
 #  index_messages_on_in_reply_to_id               (in_reply_to_id) WHERE (in_reply_to_id IS NOT NULL)
 #  index_messages_on_media_status_and_created_at  (media_status,created_at) WHERE (media_status IS NOT NULL)
 #  index_messages_on_modem_message_id             (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)

@@ -161,6 +161,34 @@
   text-decoration: underline;
 }
 
+// Free words behind a knock: what the knock says they are about.
+.MessageForm__knock {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-bottom: .4rem;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.MessageForm__knock-label {
+  font-size: .8rem;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+.MessageForm__knock-subject {
+  flex: 0 1 auto;
+  max-width: 100%;
+  padding: .25rem .4rem;
+  border: 1px solid var(--color-black);
+  border-radius: .3rem;
+  background: var(--color-white);
+  font: inherit;
+}
+
 .MessageForm__channel-text--warning {
   display: block;
   color: #9a3b00;

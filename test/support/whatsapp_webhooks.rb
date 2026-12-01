@@ -12,7 +12,8 @@ module WhatsappWebhooks
       phone_number_id: PHONE_NUMBER_ID, name: "Samira H.", from: "33639980041", bsuid: "FR.1349120865530274191",
       wamid: "wamid.#{SecureRandom.hex(16)}", timestamp: Time.current.to_i, body: "Bonjour",
       context_id: "wamid.reminder", status: "delivered", reference: nil, billable: false, category: "service", code: 131026,
-      event: "PAUSED", template_name: "rappel_rdv", new_category: "MARKETING"
+      event: "PAUSED", template_name: "rappel_rdv", new_category: "MARKETING",
+      button_text: "Je confirme", button_payload: "confirm"
     }
     template = Rails.root.join("test/fixtures/files/whatsapp/#{name}.json.erb").read
     ERB.new(template).result_with_hash(defaults.merge(vars))

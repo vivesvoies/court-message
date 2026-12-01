@@ -62,7 +62,7 @@ class WhatsappResourcesTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "rappel_rdv"
 
     Avo::Actions::InstallReminders.new.handle(query: [ team ], fields: {}, current_user: nil, resource: nil)
-    assert_equal [ "Rappel de rendez-vous", "Rappel d’atelier" ], team.team_templates.reload.map(&:title)
+    assert_equal [ "Rappel de rendez-vous", "Rappel d’atelier", "Invitation à un atelier" ], team.team_templates.reload.map(&:title)
 
     get "/avo/resources/team_templates/#{team.team_templates.first.id}"
     assert_response :success

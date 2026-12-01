@@ -70,7 +70,8 @@ class SmsGatewayHealthService
       refusal_streaks + missing_reports + unanswered_submissions + orphaned_lines +
       unprocessed_whatsapp_events + silent_whatsapp_lines + lost_whatsapp_answers + whatsapp_sends_without_status +
       paused_whatsapp_lines + whatsapp_budgets + unfinished_whatsapp_fallbacks + unfetched_whatsapp_media +
-      ephemeral_media_storage + stuck_jobs + failed_jobs + unusable_whatsapp_templates + overdue_reminder_expiries
+      ephemeral_media_storage + stuck_jobs + failed_jobs + unusable_whatsapp_templates + overdue_reminder_expiries +
+      untapped_knocks + stuck_held_messages + unusable_knocks
   end
 
   private
@@ -376,6 +377,47 @@ class SmsGatewayHealthService
     whatsapp_attempt_issues(overdue) do |line, count|
       Issue.new(:error, "line #{line&.phone || 'unknown'}",
         "#{count} WhatsApp reminder(s) past their time-to-live not handed to SMS: is whatsapp:every_ten_minutes running?")
+    end
+  end
+
+  # Accounts that have knock templates, none of which Meta lets us use
+  # (paused, in review, filed as marketing): « par WhatsApp » is no longer
+  # offered for free text there.
+  def unusable_knocks
+    PhoneLine.active.where.not(whatsapp_phone_number_id: nil).where.not(whatsapp_business_account_id: nil).filter_map do |line|
+      knocks = WhatsappTemplate.where(whatsapp_business_account_id: line.whatsapp_business_account_id, name: WhatsappKnock.template_names)
+      next if knocks.none? || WhatsappKnock.template_for(line)
+
+      Issue.new(:warning, "line #{line.phone}",
+        "no WhatsApp knock usable (#{knocks.map { |knock| "#{knock.name}: #{knock.status}, #{knock.category}" }.join('; ')}): " \
+        "free text goes by SMS only when the window is closed")
+    end
+  end
+
+  # Held messages whose knock nobody tapped for a day: agents see « Pas
+  # encore lu » and may send them by SMS; many of them mean the knock no
+  # longer reaches people (blocked, or the template changed).
+  def untapped_knocks
+    held = Message.held.where("provider_info->'held'->>'knocked_at' <= ?", WhatsappKnock::UNTAPPED_AFTER.ago.utc.iso8601)
+    per_line_issues(held) do |line, messages|
+      Issue.new(:warning, "line #{line.phone}",
+        "#{messages.size} message(s) held for over #{WhatsappKnock::UNTAPPED_AFTER.inspect} behind a WhatsApp knock nobody tapped: " \
+        "agents see « Pas encore lu » and may send them by SMS")
+    end
+  end
+
+  # Held messages the sweep should have dealt with: a knock that never
+  # left, or words a tap released that were never sent.
+  # `whatsapp:every_ten_minutes` is not running, or keeps failing.
+  def stuck_held_messages
+    late = 20.minutes.ago
+    held = Message.held.where(held_at: ..late).where("provider_info->'held'->>'knock_attempt_id' IS NULL")
+    released = Message.whatsapp_channel.unsent_status.where(held_at: nil)
+      .where("provider_info->'held'->>'released_at' < ?", late.utc.iso8601)
+      .where.not(id: MessageAttempt.where.not(kind: "knock").select(:message_id))
+    per_line_issues(held.or(released)) do |line, messages|
+      Issue.new(:error, "line #{line.phone}",
+        "#{messages.size} held WhatsApp message(s) neither knocked for nor sent after release: is whatsapp:every_ten_minutes running?")
     end
   end
 

@@ -9,6 +9,7 @@
 #  content              :string
 #  event_at             :datetime
 #  fields               :jsonb
+#  held_at              :datetime
 #  media_status         :string
 #  outbound_uuid        :uuid
 #  provider_info        :jsonb
@@ -28,6 +29,7 @@
 # Indexes
 #
 #  index_messages_on_conversation_id              (conversation_id)
+#  index_messages_on_held_at                      (held_at) WHERE (held_at IS NOT NULL)
 #  index_messages_on_in_reply_to_id               (in_reply_to_id) WHERE (in_reply_to_id IS NOT NULL)
 #  index_messages_on_media_status_and_created_at  (media_status,created_at) WHERE (media_status IS NOT NULL)
 #  index_messages_on_modem_message_id             (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
@@ -113,6 +115,36 @@ class Message < ApplicationRecord
   # What the network said about delivery: a later "submitted" (a gateway's
   # retried ack, a webhook arriving out of order) must never undo it.
   FINAL_STATUSES = %w[delivered rejected undeliverable expired].freeze
+
+  # Held: an agent's words waiting for the person to tap the knock
+  # (WhatsappKnock), never sent as text before that.
+  scope :held, -> { where.not(held_at: nil) }
+
+  def held?
+    held_at.present?
+  end
+
+  # What is known of the knock this message waits (or waited) behind: its
+  # subject, its button's words, its attempt, when it left, when the
+  # person's message released it. Empty for a message never held.
+  def knock_info
+    provider_info&.dig("held") || {}
+  end
+
+  def knock_attempt_id
+    knock_info["knock_attempt_id"]
+  end
+
+  # When a held message counts as not tapped (« Pas encore lu »): a day
+  # after its knock left.
+  def knock_untapped_at
+    knocked = knock_info["knocked_at"]
+    knocked && Time.zone.parse(knocked) + WhatsappKnock::UNTAPPED_AFTER
+  end
+
+  def knock_untapped?(now = Time.current)
+    held? && knock_untapped_at.present? && knock_untapped_at <= now
+  end
 
   # A message written from a reminder modèle: it has an appointment.
   def reminder?

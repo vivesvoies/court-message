@@ -26,6 +26,12 @@
 # reminder can't wait for an agent's « Réessayer ». Inside the window it
 # goes free, with its reply buttons (`interactive`).
 #
+# A held message (WhatsappKnock) goes as its knock (`knock`, paid, a
+# template asking the person to tap « Lire la réponse »), never as text
+# until the person's message releases it. A knock already waiting for the
+# person is not sent again: the message joins it. Any refusal of the knock
+# hands every message held behind it to SMS at once.
+#
 # What can go wrong, and what then:
 # - two clicks, two agents, a job run again: the second finds the pending
 #   attempt (or hits the unique index) and sends nothing;
@@ -57,7 +63,9 @@ class WhatsappProvider
   # outcome:
   # - :accepted: Meta took it;
   # - :pending: nothing done, an attempt is already out (or another
-  #   request is sending it);
+  #   request is sending it), or the message waits for its knock's tap;
+  # - :held: a knock already waits for the person: the message joined it,
+  #   nothing was sent;
   # - :walled: nothing sent, a wall said no (`reason`); the message goes
   #   by SMS instead (`fallback`);
   # - :refused: Meta said no (`error_kind`), or the request never reached
@@ -120,6 +128,15 @@ class WhatsappProvider
 
       next Result.new(outcome: :pending) unless message.whatsapp_channel? && message.unsent_status?
       next Result.new(outcome: :pending) if message.attempts.pending.exists?
+      # A held message's words wait for the tap; only a held message knocks.
+      next Result.new(outcome: :pending) if message.held? != (kind == "knock")
+
+      # One waiting knock per person, read under their lock: a second held
+      # message waits with the first, and is released with it.
+      if kind == "knock" && recipient && (waiting = WhatsappKnock.waiting_attempt(recipient, except: message))
+        WhatsappKnock.behind!(message, waiting)
+        next Result.new(outcome: :held, attempt: waiting)
+      end
 
       walled = wall(message, recipient, kind)
       # Reserved only once every other wall let it through: a refused send
@@ -134,6 +151,13 @@ class WhatsappProvider
       # the cron hands it to SMS if WhatsApp has not delivered it by then.
       expires_at = Time.current + ChannelRouting.reminder_ttl(message.event_at) if kind == "template" && message.event_at
       attempt = message.attempts.create!(channel: "whatsapp", kind:, reference:, status: "pending", price_cents: price, expires_at:)
+      # The knock is not the message: its clock and its id stay on the
+      # attempt, and the bubble says « En attente ».
+      if kind == "knock"
+        WhatsappKnock.behind!(message, attempt)
+        next attempt
+      end
+
       # The message's clock (« Envoi en cours… », the lost-answer flag)
       # starts with this attempt, and its current WhatsApp id is this one's.
       message.update!(provider_message_id: nil, provider_info: (message.provider_info || {}).merge(
@@ -178,7 +202,7 @@ class WhatsappProvider
       # conversation and contact are loaded afresh.
       return :sms_preferred unless message.conversation.contact.channel == "whatsapp"
       return :paid_sends_off if WhatsappSpend.paid_sends_off?
-      return :template_unusable if kind == "template" && !message.whatsapp_template&.usable?
+      return :template_unusable if %w[template knock].include?(kind) && !message.whatsapp_template&.usable?
       return :too_late if kind == "template" && !time_left?(message)
       return :person_cap if paid_sends_today(recipient) >= PAID_SENDS_PER_PERSON_PER_DAY
     else
@@ -198,11 +222,14 @@ class WhatsappProvider
   end
 
   # What a message goes as when the caller does not say: its file, its
-  # template (a reminder that opens the conversation), its reply buttons (a
-  # reminder inside the window), or its words.
+  # knock (held), its template (a reminder that opens the conversation),
+  # its reply buttons (a reminder inside the window), or its words. A
+  # message once held keeps its knock's template on its row, and goes as
+  # text once released.
   def default_kind(message)
     if message.media? then "media"
-    elsif message.whatsapp_template_id then "template"
+    elsif message.held? then "knock"
+    elsif message.whatsapp_template_id && message.knock_info.empty? then "template"
     elsif message.team_template&.reply_buttons.present? then "interactive"
     else "text"
     end
@@ -226,6 +253,7 @@ class WhatsappProvider
     case kind
     when "text" then base.merge(type: "text", text: { body: message.content, preview_url: false })
     when "template" then base.merge(type: "template", template: template(message))
+    when "knock" then base.merge(type: "template", template: knock(message))
     when "interactive" then base.merge(type: "interactive", interactive: interactive(message))
     when "media" then base.merge(media_payload(message))
     else raise NotImplementedError, "WhatsApp #{kind} messages are not sent yet"
@@ -272,6 +300,16 @@ class WhatsappProvider
       components: parameters.any? ? [ { type: "body", parameters: } ] : nil }.compact
   end
 
+  # The knock: its template, with the subject the agent chose. Its button
+  # is a quick reply: the tap comes back with context.id, the knock's id.
+  def knock(message)
+    template = message.whatsapp_template || raise(ArgumentError, "message #{message.id} has no knock template")
+    { name: template.name, language: { code: template.language },
+      components: [ { type: "body", parameters: [
+        { type: "text", parameter_name: WhatsappKnock::PARAMETER, text: WhatsappKnock.subject(message.knock_info["subject"]) }
+      ] } ] }
+  end
+
   # A reminder inside the window: the same words, free, with the modèle's
   # reply buttons (a call button can't be one: the template keeps it).
   def interactive(message)
@@ -299,6 +337,8 @@ class WhatsappProvider
     attempt.provider_message_id ||= answer.wamid
     attempt.status = "accepted" if attempt.pending?
     attempt.save!
+    # The message stays held: the knock's statuses are not its own.
+    return Result.new(outcome: :accepted, attempt:) if attempt.kind == "knock"
 
     message.lock!("FOR NO KEY UPDATE")
     if message.whatsapp_channel? && message.provider_message_id.nil?
@@ -325,6 +365,9 @@ class WhatsappProvider
 
     attempt.update!(status: "refused", error_code: answer.error_code,
       error_details: (answer.details || {}).merge("title" => WhatsappClient.scrubbed(answer.error_title), "outcome" => answer.outcome.to_s))
+    # The person before the month's spend row, as `reserve` takes them: a
+    # paid send to them reserving now waits, never deadlocks.
+    WhatsappKnock.lock_recipient(message) if attempt.kind == "knock"
     WhatsappSpend.release!(message.phone_line_id, WhatsappSpend.month_of(attempt.created_at)) if attempt.price_cents.to_f.positive?
 
     # Missing configuration fails every send on the line: as Meta's account
@@ -334,7 +377,13 @@ class WhatsappProvider
     else MetaErrors.kind(answer.error_code)
     end
     MetaErrors.report(message, attempt, kind)
-    WhatsappTemplateStatus.refused!(message.whatsapp_template, attempt.error_code) if kind == :template && attempt.kind == "template"
+    WhatsappTemplateStatus.refused!(message.whatsapp_template, attempt.error_code) if kind == :template && %w[template knock].include?(attempt.kind)
+    if attempt.kind == "knock"
+      # Whatever Meta said, the words go by SMS: held, they can't wait for
+      # a « Réessayer » nobody would see.
+      mark_unreachable(message) if kind == :person
+      return Result.new(outcome: :refused, attempt:, error_kind: kind, fallback: WhatsappKnock.fall_back!(attempt, reason: kind))
+    end
     case kind
     when :person
       mark_unreachable(message)

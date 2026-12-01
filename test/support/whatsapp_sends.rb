@@ -92,6 +92,35 @@ module WhatsappSends
     message
   end
 
+  # A WhatsApp conversation whose person we start with on WhatsApp, the
+  # window closed, with the knock `reponse_en_attente` approved as utility
+  # on the line's account (`knock_status`, `knock_category` to change it).
+  # Returns the conversation.
+  def knock_conversation(wrote: nil, knock_status: "approved", knock_category: "utility", **options)
+    conversation = whatsapp_conversation(wrote:, **options)
+    @line.update!(whatsapp_business_account_id: "102290129340398")
+    conversation.team.update!(default_channel: "whatsapp")
+    @knock_template = create(:whatsapp_template, name: "reponse_en_attente", template_key: nil,
+      status: knock_status, category: knock_category)
+    Conversation.find(conversation.id)
+  end
+
+  # An agent's free words « par WhatsApp », routed and saved as
+  # MessagesController does: held behind a knock when one may go, else as
+  # routed. The route is kept in @route.
+  def held_message(conversation, content: "Votre dossier CAF est complet, vous pouvez venir le déposer.", subject: "vos démarches")
+    message = Message.new(conversation: Conversation.find(conversation.id), content:, status: :unsent,
+      sender: @agent ||= create(:user, name: "Camille Durand", teams: [ conversation.team ]))
+    @route = ChannelRouting.new(message, knock: true).decide
+    message.channel = @route.channel
+    message.channel_pinned = @route.pinned
+    message.phone_line = @route.phone_line if @route.whatsapp?
+    message.whatsapp_template = @route.whatsapp_template
+    WhatsappKnock.hold(message, template: @route.whatsapp_template, subject:) if @route.knock?
+    message.save!
+    message
+  end
+
   # An agent's message, routed and saved as MessagesController does.
   def agent_message(conversation, content: "Bonjour, votre dossier est prêt.", sms_anyway: false)
     message = Message.new(conversation:, content:, sender: create(:user, teams: [ conversation.team ]), status: :unsent)

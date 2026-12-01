@@ -251,6 +251,29 @@ class WhatsappRemindersTest < ActiveSupport::TestCase
     assert @route.sms?
   end
 
+  test "a workshop invitation goes as its template only once Meta approved it as utility, else by SMS" do
+    invitation = create(:invitation_team_template, team: @conversation.team)
+    template = create(:whatsapp_template, name: "invitation_atelier", template_key: "invitation_atelier", category: "marketing")
+    at = Time.zone.local(2026, 12, 3, 14, 0)
+    filled = invitation.fill({ atelier: "numérique", date: at.to_date.iso8601, debut: "14:00", fin: "16:00", lieu: REMINDER_PLACE })
+    message = Message.new(conversation: @conversation, sender: @agent, status: :unsent, team_template: invitation,
+      content: filled.content, fields: filled.words, event_at: filled.event_at)
+
+    assert ChannelRouting.new(message).decide.sms?, "Meta filed it under marketing"
+
+    template.update!(category: "utility")
+    route = ChannelRouting.new(message).decide
+    assert_equal "template", route.kind
+    assert_equal template, route.whatsapp_template
+    message.assign_attributes(channel: "whatsapp", phone_line: route.phone_line, whatsapp_template: template)
+    message.save!
+
+    assert_equal :accepted, submit(message).outcome
+    payload = @client.calls.sole[:payload][:template]
+    assert_equal "invitation_atelier", payload[:name]
+    assert_equal %w[atelier date debut fin lieu], payload[:components].first[:parameters].map { |parameter| parameter[:parameter_name] }
+  end
+
   test "our SMS don't reach the person and the template is paused: the composer says both" do
     @contact.update!(sms_refused_at: Time.current)
     @whatsapp_template.update!(status: "paused")

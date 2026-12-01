@@ -33,13 +33,15 @@
       <%= time_stamp_for message.created_at %>
     </div>
     <% if (status = message_status_label(message)) %>
-      <%# A page left open switches "on its way" to "not confirmed" on time. %>
-      <% switch = message.delivery_pending? && !message.delivery_unconfirmed? %>
+      <%# A page left open switches "on its way" to "not confirmed", and a
+          held message to « Pas encore lu », on time. %>
+      <% switch_at, switch_label = message_status_switch(message) %>
+      <% switch = switch_at.present? %>
       <% warning = message_status_warning?(message) %>
       <%= content_tag :div, class: "Message__status", data: (switch ? {
             controller: "delivery-confirmation",
-            delivery_confirmation_unconfirmed_at_value: message.delivery_unconfirmed_at.iso8601,
-            delivery_confirmation_label_value: t("messages.status.unconfirmed")
+            delivery_confirmation_unconfirmed_at_value: switch_at.iso8601,
+            delivery_confirmation_label_value: switch_label
           } : {}) do %>
         <span class="Message__status-text">
           <% if warning || switch %>
@@ -60,6 +62,13 @@
         <%= link_to t("messages.retry"), retry_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
       <% end %>
     <% end %>
+    <%# Nobody tapped the knock for a day: the agent may send the words by SMS. %>
+    <% if held_sms_offer?(message) %>
+      <%= content_tag :div, class: "Message__later", hidden: !message.knock_untapped?,
+            data: { controller: "reveal", reveal_at_value: message.knock_untapped_at&.iso8601 } do %>
+        <%= link_to t("messages.send_by_sms"), send_by_sms_message_path(message), class: "Message__retry", data: { turbo_method: :post } %>
+      <% end %>
+    <% end %>
     <%# WhatsApp has not confirmed: the agent may send the same words by SMS. %>
     <% if whatsapp_sms_offer?(message) %>
       <%= content_tag :div, class: "Message__later", hidden: !(message.failed_status? || message.delivery_unconfirmed?),
@@ -70,6 +79,9 @@
     <% end %>
     <% if message.team_template && message.direction == :outbound %>
       <div class="Message__note"><%= t("messages.from_modele", title: message.team_template.title) %></div>
+    <% end %>
+    <% if message.knock_info["subject"] && message.direction == :outbound && (message.held? || message.whatsapp_channel?) %>
+      <div class="Message__note"><%= t("messages.knock_subject", subject: message.knock_info["subject"]) %></div>
     <% end %>
     <% if (note = message_channel_note(message)) %>
       <div class="Message__note"><%= note %></div>

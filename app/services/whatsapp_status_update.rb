@@ -19,6 +19,9 @@
 #   (WhatsappFallback), or, for a person our SMS don't reach, the message
 #   ends « Message non distribué ». A code about the whole line switches
 #   WhatsApp off there (WhatsappProvider::MetaErrors).
+# - A knock (the attempt of a held message, WhatsappKnock) never moves its
+#   message: the words wait for the tap. A knock that fails hands every
+#   message still held behind it to SMS.
 # - The person: a send WhatsApp could not carry to their phone (131026)
 #   marks them unreachable, unless they wrote since; a delivery clears it.
 # - A status for a message we never sent means someone else sends with our
@@ -106,7 +109,7 @@ class WhatsappStatusUpdate
   # message: reminders go by SMS until a super admin sorts it out.
   def stop_reclassified_template(attempt)
     category = attempt.billing_category.to_s.downcase
-    return unless attempt.kind == "template" && WhatsappTemplateStatus::CATEGORIES[category].present?
+    return unless %w[template knock].include?(attempt.kind) && WhatsappTemplateStatus::CATEGORIES[category].present?
     return if WhatsappTemplateStatus::CATEGORIES[category] == "utility"
 
     WhatsappTemplateStatus.apply!(attempt.message.whatsapp_template, category:, source: :billing)
@@ -135,6 +138,7 @@ class WhatsappStatusUpdate
 
   def apply_to_message(attempt)
     message = attempt.message
+    return failed_knock(message, attempt) if attempt.kind == "knock"
     return arrived_too(message) if message.sms_channel? && %w[delivered read].include?(@status)
     return unless message.whatsapp_channel?
     return unless current?(message, attempt)
@@ -155,6 +159,17 @@ class WhatsappStatusUpdate
     status = UNREACHABLE_CODES.include?(error_code) ? "undeliverable" : "failed"
     report = ({ "error" => errors.first.slice("code", "title") } if errors.any?)
     message.record_provider_status!(status, report:)
+  end
+
+  # Only a failure matters: SMS takes over the words held behind it, while
+  # they are still held.
+  def failed_knock(message, attempt)
+    return unless @status == "failed"
+
+    kind = WhatsappProvider::MetaErrors.kind(error_code)
+    WhatsappProvider::MetaErrors.report(message, attempt, kind)
+    WhatsappTemplateStatus.refused!(message.whatsapp_template, error_code) if kind == :template
+    WhatsappKnock.fall_back!(attempt, reason: kind)
   end
 
   def record_read(message)

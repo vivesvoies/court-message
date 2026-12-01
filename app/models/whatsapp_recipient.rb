@@ -21,17 +21,12 @@
 #  id              :bigint           not null, primary key
 #  bsuid           :string
 #  last_inbound_at :datetime
-#  opt_in_source   :string
-#  opted_in_at     :datetime
 #  phone           :string
 #  profile_name    :string
-#  stopped_at      :datetime
 #  unreachable_at  :datetime
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
-#  opted_in_by_id  :bigint
 #  phone_line_id   :bigint           not null
-#  stopped_by_id   :bigint
 #
 # Indexes
 #

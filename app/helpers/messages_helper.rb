@@ -40,11 +40,23 @@ module MessagesHelper
     end
   end
 
-  # Whether the composer opens on the team's modèles: the WhatsApp window
-  # is closed and we start with this person on WhatsApp, so a reminder is
-  # what can reach them there.
-  def composer_opens_on_modeles?(conversation, route, team_templates)
-    return false if route.whatsapp? || team_templates.none?(&:reminder?)
+  # The knock free text may wait behind (« par WhatsApp »), when the
+  # window is closed and the person can get one, else nil.
+  def composer_knock(conversation, route)
+    return nil if route.whatsapp?
+
+    routing = ChannelRouting.new(Message.new(conversation:))
+    routing.knock_template if routing.knock_available?
+  end
+
+  # Whether the composer opens on the team's modèles and the ways to send
+  # free text: the WhatsApp window is closed and we start with this person
+  # on WhatsApp, so a reminder, or free words behind a knock, is what can
+  # reach them there.
+  def composer_opens_on_modeles?(conversation, route, team_templates, knock: nil)
+    return false if route.whatsapp?
+    return true if knock
+    return false if team_templates.none?(&:reminder?)
 
     ChannelRouting.new(Message.new(conversation:)).starts_on_whatsapp?
   end
@@ -73,10 +85,39 @@ module MessagesHelper
   # provider's confirmation is "on its way" for DELIVERY_CONFIRMATION_WINDOW,
   # then "not confirmed": it may still arrive, but agents should know.
   def message_status_label(message)
+    return held_status_label(message) if message.held?
     return t("messages.status.read") if message.read_at && message.delivered_status?
     return t("messages.status.#{message.status}") unless message.delivery_pending?
 
     message.delivery_unconfirmed? ? t("messages.status.unconfirmed") : t("messages.status.submitted")
+  end
+
+  # A held message waits for the person to tap its knock's button, then,
+  # after a day, says they have not.
+  def held_status_label(message)
+    return t("messages.status.untapped") if message.knock_untapped?
+
+    t("messages.status.held", button: message.knock_info["button"] || WhatsappKnock::TEMPLATES.values.first)
+  end
+
+  # When the status shown changes by itself on a page left open, and to
+  # what: « Envoi non confirmé » for a send WhatsApp or the network has not
+  # confirmed, « Pas encore lu » for a knock nobody tapped. Nil when it
+  # won't change by itself.
+  def message_status_switch(message, now: Time.current)
+    if message.held?
+      at = message.knock_untapped_at
+      return at && at > now ? [ at, t("messages.status.untapped") ] : nil
+    end
+    return nil unless message.delivery_pending? && !message.delivery_unconfirmed?(now)
+
+    [ message.delivery_unconfirmed_at, t("messages.status.unconfirmed") ]
+  end
+
+  # A held message nobody tapped for a day: « Envoyer par SMS », the agent's
+  # choice, unless our SMS don't reach the person.
+  def held_sms_offer?(message)
+    message.held? && message.knock_attempt_id.present? && !message.conversation.contact.sms_refused?
   end
 
   # When a WhatsApp send that lost its answer may be sent again by hand.
@@ -113,6 +154,8 @@ module MessagesHelper
   # Statuses that call for the agent's attention get a warning icon: not
   # delivered, or not confirmed.
   def message_status_warning?(message)
+    return message.knock_untapped? if message.held?
+
     message.retryable? || message.reminder_overtaken? || message.delivery_unconfirmed?
   end
 end

@@ -42,6 +42,22 @@ class WhatsappTemplateStatusTest < ActiveSupport::TestCase
     assert linked.reload.usable?
   end
 
+  test "a template seen before its modèle was installed is linked to it at the next sync, once" do
+    @template.update!(template_key: nil)
+    other = create(:whatsapp_template, name: "rappel_atelier", template_key: nil)
+
+    counts = WhatsappTemplateStatus.sync!(client: meta(
+      { "name" => "rappel_rdv", "language" => "fr", "status" => "APPROVED", "category" => "UTILITY" },
+      { "name" => "rappel_atelier", "language" => "fr", "status" => "APPROVED", "category" => "UTILITY" }
+    ))
+
+    assert_equal 1, counts[:linked]
+    assert_equal "rappel_rdv", @template.reload.template_key
+    assert_nil other.reload.template_key, "no modèle rappel_atelier on any team"
+    assert_equal @template, WhatsappTemplate.usable_for(@line, "rappel_rdv", language: "fr")
+    assert_equal 0, WhatsappTemplateStatus.sync!(client: meta({ "name" => "rappel_rdv", "language" => "fr", "status" => "APPROVED", "category" => "UTILITY" }))[:linked]
+  end
+
   test "paused at Meta: no longer used, super admins emailed once, the health check rings while it lasts" do
     paused = meta({ "name" => "rappel_rdv", "language" => "fr", "status" => "PAUSED", "category" => "UTILITY" })
 

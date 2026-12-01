@@ -12,24 +12,53 @@
     <% routes = composer_routes(@message.conversation) %>
     <% blocked = routes.first.blocked? %>
     <% team_templates = @message.conversation.team.team_templates.to_a %>
+    <%# Free words outside the window may wait behind a knock: the person
+        taps « Lire la réponse » and gets them (WhatsappKnock). %>
+    <% knock = composer_knock(@message.conversation, routes.first) %>
     <%# Window closed, and we start with this person on WhatsApp: the team's
-        modèles first, a reminder being what can reach them there. %>
-    <% on_modeles = composer_opens_on_modeles?(@message.conversation, routes.first, team_templates) %>
+        modèles first, a reminder being what can reach them there, then
+        free text by SMS or behind a knock. %>
+    <% on_modeles = composer_opens_on_modeles?(@message.conversation, routes.first, team_templates, knock:) %>
+    <% picker = team_templates.any? || knock %>
     <div class="MessageForm__input-group">
       <div class="MessageForm__field cm-input-group <%= "cm-input-group--error" if @message.errors.any? %>">
-        <% if team_templates.any? %>
+        <% if picker %>
           <%= tag.div class: "MessageForm__modeles", hidden: !on_modeles, data: { message_box_target: "picker" } do %>
-            <p class="MessageForm__modeles-title"><%= t(".team_modeles") %></p>
-            <% team_templates.each do |team_template| %>
-              <%= tag.button type: "button", class: "MessageForm__modele", data: { action: "message-box#pickModele",
-                    url: reminder_messages_path(conversation_id: @message.conversation_id, team_template_id: team_template.id) } do %>
-                <%= team_template.title %><small><%= team_template.summary %></small>
+            <% if team_templates.any? %>
+              <p class="MessageForm__modeles-title"><%= t(".team_modeles") %></p>
+              <% team_templates.each do |team_template| %>
+                <%= tag.button type: "button", class: "MessageForm__modele", data: { action: "message-box#pickModele",
+                      url: reminder_messages_path(conversation_id: @message.conversation_id, team_template_id: team_template.id) } do %>
+                  <%= team_template.title %><small><%= team_template.summary %></small>
+                <% end %>
               <% end %>
             <% end %>
-            <%= tag.button routes.first.sms? ? t(".free_text_sms") : t(".free_text"), type: "button",
-                  class: "MessageForm__modele MessageForm__modele--free", data: { action: "message-box#freeText" } %>
+            <% if knock %>
+              <%# « par SMS » only when SMS reach the person. %>
+              <p class="MessageForm__modeles-title"><%= t(".free_text") %></p>
+              <% if routes.first.sms? %>
+                <%= tag.button t(".free_text_by_sms"), type: "button", class: "MessageForm__modele MessageForm__modele--free",
+                      data: { action: "message-box#freeText" } %>
+              <% end %>
+              <%= tag.button t(".free_text_by_whatsapp"), type: "button", class: "MessageForm__modele MessageForm__modele--free",
+                    data: { action: "message-box#knockText" } %>
+            <% else %>
+              <%= tag.button routes.first.sms? ? t(".free_text_sms") : t(".free_text"), type: "button",
+                    class: "MessageForm__modele MessageForm__modele--free", data: { action: "message-box#freeText" } %>
+            <% end %>
           <% end %>
-          <%= turbo_frame_tag "reminder_form", class: "MessageForm__reminder", data: { message_box_target: "reminderFrame" } %>
+          <% if team_templates.any? %>
+            <%= turbo_frame_tag "reminder_form", class: "MessageForm__reminder", data: { message_box_target: "reminderFrame" } %>
+          <% end %>
+        <% end %>
+        <% if knock %>
+          <%# Sent only once « par WhatsApp » is chosen: disabled otherwise. %>
+          <%= tag.div class: "MessageForm__knock", hidden: true, data: { message_box_target: "knock" } do %>
+            <%= hidden_field_tag "message[knock]", "1", id: nil, disabled: true %>
+            <label for="message_knock_subject" class="MessageForm__knock-label"><%= t(".knock_subject") %></label>
+            <%= select_tag "message[knock_subject]", options_for_select(WhatsappKnock::SUBJECTS, WhatsappKnock::DEFAULT_SUBJECT),
+                  id: "message_knock_subject", class: "MessageForm__knock-subject", disabled: true %>
+          <% end %>
         <% end %>
         <%= form.text_area :content, class: "cm-input cm-input--line #{"cm-input--error" if @message.errors.any?}", placeholder: t(".placeholder"),
               hidden: on_modeles, disabled: on_modeles, data: { message_box_target: "textarea" }, aria_label: t(".placeholder"), title: t(".placeholder") %>
@@ -41,7 +70,7 @@
           channel line says WhatsApp. A file chosen before the window closed
           still goes with the form, and the server refuses it with why. %>
       <div class="MessageForm__attach">
-        <% if team_templates.any? %>
+        <% if picker %>
           <%= tag.button type: "button", class: "cm-btn cm-btn--tertiary cm-icon-star MessageForm__attach-btn", title: t(".modeles"),
                 aria: { label: t(".modeles") }, data: { message_box_target: "modeleButton", action: "message-box#showModeles" } do %><% end %>
         <% end %>
@@ -64,6 +93,11 @@
           <button type="button" class="cm-btn cm-btn--sm cm-btn--tertiary" data-action="message-box#clearFile"><%= t(".remove_file") %></button>
         </div>
         <%= render "messages/channel", conversation: @message.conversation, routes: %>
+        <% if knock %>
+          <%= tag.div class: "MessageForm__channel", hidden: true, data: { message_box_target: "knockChannel", state: "whatsapp" } do %>
+            <span class="MessageForm__channel-text"><%= whatsapp_logo %> <%= t(".channel_knock", button: WhatsappKnock::TEMPLATES[knock.name]) %></span>
+          <% end %>
+        <% end %>
         <%# An agent's choice, never a default: a click, not the Enter key. %>
         <%= form.button t(".send_anyway"), name: "sms_anyway", value: "1", type: "submit", hidden: !blocked,
               class: "cm-btn cm-btn--sm cm-btn--secondary", data: { message_box_target: "sendAnyway" } %>
