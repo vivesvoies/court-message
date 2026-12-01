@@ -277,16 +277,30 @@
 .ReminderForm__chip {
   border: 1px solid var(--color-black);
   background: var(--color-white);
+  color: var(--color-black);
   border-radius: 1rem;
   padding: .1rem .6rem;
   font: inherit;
   font-size: .8rem;
   cursor: pointer;
+  // The app's buttons take their hover colour from --hover (_links.scss).
+  --hover: var(--color-latte);
+  --active: var(--color-peach);
+
+  &:focus-visible {
+    outline: 2px solid var(--color-black);
+    outline-offset: 2px;
+  }
 }
 
+// The chosen date: a black pill, like the app's other chosen pills, on
+// hover too.
 .ReminderForm__chip--on {
   background: var(--color-black);
   color: var(--color-white);
+  font-weight: bold;
+  --hover: var(--color-black);
+  --active: var(--color-black);
 }
 
 .ReminderForm__preview {
