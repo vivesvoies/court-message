@@ -37,6 +37,7 @@
             <% if knock %>
               <%# « par SMS » only when SMS reach the person. %>
               <p class="MessageForm__modeles-title"><%= t(".free_text") %></p>
+              <p class="MessageForm__modeles-hint" hidden data-message-box-target="insertedHint"><%= t(".text_inserted") %></p>
               <% if routes.first.sms? %>
                 <%= tag.button t(".free_text_by_sms"), type: "button", class: "MessageForm__modele MessageForm__modele--free",
                       data: { action: "message-box#freeText" } %>

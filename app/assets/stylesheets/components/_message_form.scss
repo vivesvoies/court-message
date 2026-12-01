@@ -210,6 +210,17 @@
   }
 }
 
+// « Insérer » while the list is open: the words wait for a way to go.
+.MessageForm__modeles-hint {
+  margin: 0 .5rem .25rem;
+  font-size: .85rem;
+  color: var(--color-sapin);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
 .MessageForm__modele--free {
   text-decoration: underline;
 }

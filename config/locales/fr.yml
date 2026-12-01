@@ -345,6 +345,7 @@ fr:
       channel_whatsapp: "WhatsApp"
       channel_sms: "SMS"
       modeles: "Modèles de l’équipe et texte libre"
+      text_inserted: "Votre texte est prêt : choisissez comment l’envoyer."
       team_modeles: "Modèles de l’équipe"
       free_text: "Texte libre"
       free_text_sms: "Texte libre, par SMS"

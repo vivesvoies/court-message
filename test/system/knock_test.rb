@@ -63,6 +63,22 @@ class KnockTest < ApplicationSystemTestCase
     shot "04-thread-released"
   end
 
+  test "« Insérer » on the list waits for the agent to pick how the words go" do
+    create(:template, user: @agent, content: "Pensez à votre carte Vitale.")
+    visit team_conversation_url(@conversation.team, @conversation)
+    assert_selector ".MessageForm__modeles"
+
+    within(".Template", text: "Pensez à votre carte Vitale.") { click_on "Insérer" }
+    within(".Template", text: "Pensez à votre carte Vitale.") { click_on "Insérer" }
+
+    assert_selector ".MessageForm__modeles-hint", text: "Votre texte est prêt : choisissez comment l’envoyer."
+    assert_no_selector "textarea[name='message[content]']", visible: true
+    find(".MessageForm__modele--free", text: /par WhatsApp/).click
+    assert_field "message[content]", with: "Pensez à votre carte Vitale."
+    assert_selector ".MessageForm__knock", visible: true
+    assert_no_selector ".MessageForm__modeles-hint"
+  end
+
   test "not tapped after a day: « Pas encore lu », and « Envoyer par SMS » sends it once" do
     held = held_message(@conversation, subject: "votre rendez-vous")
     WhatsappProvider.new(client: FakeClient.new).submit(held)
