@@ -218,16 +218,29 @@
 }
 
 // A tap on a reminder's button, or a reply quoting one of ours: the
-// message it answers, above the bubble.
+// message it answers, above the bubble, in two lines at most.
 .Message__quote {
   margin: 0 0 .25rem;
-  padding: .375rem .75rem;
+  padding: .2rem .625rem;
   border-left: 3px solid var(--color-brown);
-  background: var(--color-white);
+  background: var(--color-sable);
   border-radius: .25rem;
-  font-size: .85em;
+  font-size: .8rem;
+  line-height: 1.35;
   color: var(--text-secondary);
   width: 100%;
+
+  .Message--whatsapp & {
+    border-left-color: #25a35a;
+  }
+}
+
+.Message__quote-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 .Message__quote-label {

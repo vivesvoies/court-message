@@ -9,9 +9,11 @@
   <%# A tap on a reminder's button, or a reply quoting one of ours: the
       message it answers, above it. %>
   <% if (answered = message.in_reply_to) %>
-    <blockquote class="Message__quote">
-      <span class="Message__quote-label"><%= t("messages.in_reply_to") %></span>
-      <%= answered.content.to_s.truncate(90) %>
+    <blockquote class="Message__quote" title="<%= answered.content.to_s.truncate(300) %>">
+      <span class="Message__quote-text">
+        <span class="Message__quote-label"><%= t("messages.in_reply_to") %></span>
+        <%= answered.content.to_s.truncate(90) %>
+      </span>
     </blockquote>
   <% end %>
   <div class="Message__content">
