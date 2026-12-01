@@ -53,6 +53,16 @@ class MessagesTest < ApplicationSystemTestCase
     assert scroll_before < message_list_scroll_top
   end
 
+  test "« Insérer » puts one of my texts in the message box, at the cursor" do
+    create(:template, user: @user, content: "Pensez à votre carte Vitale.")
+    visit team_conversation_url(@team, @conversation)
+    fill_in "message[content]", with: "Bonjour. "
+
+    within(".Template", text: "Pensez à votre carte Vitale.") { click_on "Insérer" }
+
+    assert_field "message[content]", with: "Bonjour. Pensez à votre carte Vitale."
+  end
+
   private
 
   def message_list_scroll_top

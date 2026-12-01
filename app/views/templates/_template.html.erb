@@ -18,6 +18,11 @@
               aria_label: t(".delete"), title: t(".delete") %>
         </div>
 
+        <div class="Template__insert">
+          <button type="button" data-action="clipboard#insert" class="cm-btn cm-btn--sm cm-icon-arrow-left cm-btn--icon-left"
+                  aria-label="<%= t(".insert") %>" title="<%= t(".insert") %>"><%= t(".insert_short") %></button>
+        </div>
+
         <div class="Template__copy">
           <button data-action="clipboard#copy" class="cm-btn cm-icon-copy cm-btn--validate" aria-label="<%= t(".copy") %>" title="<%= t(".copy") %>"></button>
         </div>

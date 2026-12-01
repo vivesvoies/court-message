@@ -97,6 +97,24 @@ export default class extends Controller {
     else if (this.mode === "picker") this.applyState("picker")
   }
 
+  // « Insérer » on one of the agent's texts (templates/_template): its words
+  // go into the text box, at the cursor. A modèle's form gives way to the
+  // text box, as « Texte libre » does; on the list of modèles the words wait
+  // in the text box until the agent picks how to send them.
+  insertText(event) {
+    if (!this.hasTextareaTarget) return
+    event.preventDefault()
+    if (this.mode === "modele") this.freeText()
+    const area = this.textareaTarget
+    if (this.writing) {
+      area.setRangeText(event.detail.text, area.selectionStart, area.selectionEnd, "end")
+      area.focus()
+    } else {
+      area.value = area.value.trim() === "" ? event.detail.text : `${area.value}\n${event.detail.text}`
+    }
+    this.input()
+  }
+
   reminderChannelTargetConnected(channel) {
     if (this.mode === "modele") this.applyState(channel.dataset.state)
   }

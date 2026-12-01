@@ -425,4 +425,6 @@ fr:
       confirm_delete: "Voulez-vous vraiment supprimer ce texte ?"
       delete: "Supprimer"
       copy: "Copier"
+      insert: "Insérer ce texte dans votre message"
+      insert_short: "Insérer"
       edit: "Modifier"

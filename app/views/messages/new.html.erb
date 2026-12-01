@@ -5,7 +5,8 @@
       action: "turbo:submit-start->message-box#beforeSubmit
                turbo:submit-end->message-box#reset
                keydown->message-box#keydown
-               input->message-box#input"
+               input->message-box#input
+               templates:insert@window->message-box#insertText"
     }
   ) do |form| %>
     
