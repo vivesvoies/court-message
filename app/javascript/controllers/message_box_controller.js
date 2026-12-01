@@ -78,6 +78,8 @@ export default class extends Controller {
   }
 
   showMode() {
+    // The stylesheet lays a modèle's form out across the composer.
+    this.element.dataset.mode = this.mode
     const free = this.mode === "free"
     const knock = this.mode === "knock"
     if (this.hasPickerTarget) this.pickerTarget.hidden = this.mode !== "picker"

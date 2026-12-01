@@ -39,6 +39,36 @@
 
 .MessageForm__input-group .MessageForm__field:first-child {
   grid-column: auto;
+  min-width: 0;
+}
+
+// The list of modèles and a modèle's form take the composer's whole width:
+// the buttons go under them, on the right.
+.MessageForm[data-mode=picker],
+.MessageForm[data-mode=modele] {
+  .MessageForm__input-group .MessageForm__field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.MessageForm[data-mode=modele] {
+  .MessageForm__attach {
+    grid-column: 2;
+  }
+
+  .MessageForm__send {
+    grid-column: 3;
+  }
+
+  .MessageForm__attach,
+  .MessageForm__send {
+    margin-top: .375rem;
+  }
+}
+
+// The list is open: its button has nothing more to open.
+.MessageForm[data-mode=picker] .MessageForm__attach {
+  display: none;
 }
 
 // A photo or a PDF, while the WhatsApp window is open.
@@ -130,8 +160,15 @@
   gap: .125rem;
   border: 1px solid var(--color-black);
   border-radius: .5rem;
-  padding: .5rem;
+  padding: .375rem;
   background: var(--color-white);
+  max-height: calc(50vh - 6rem);
+  max-height: calc(50dvh - 6rem);
+
+  @media (max-height: 40rem) {
+    max-height: 14rem;
+  }
+  overflow-y: auto;
 
   &[hidden] {
     display: none;
@@ -139,8 +176,9 @@
 }
 
 .MessageForm__modeles-title {
-  margin: .25rem .5rem;
-  font-size: .8rem;
+  margin: .375rem .5rem .125rem;
+  font-size: .75rem;
+  color: var(--color-brown);
   font-weight: bold;
   text-transform: uppercase;
   letter-spacing: .03em;
@@ -152,18 +190,22 @@
   text-align: left;
   border: 0;
   background: none;
-  padding: .4rem .5rem;
+  padding: .3rem .5rem;
   border-radius: .375rem;
   cursor: pointer;
   font: inherit;
+  line-height: 1.35;
+  // The app's buttons take their hover colour from --hover (_links.scss).
+  --hover: var(--color-latte);
+  --active: var(--color-peach);
 
-  &:hover,
   &:focus-visible {
     background: var(--color-latte);
   }
 
   small {
     display: block;
+    font-size: .8rem;
     color: var(--text-tertiary);
   }
 }
@@ -209,22 +251,35 @@
   display: none;
 }
 
-// A modèle's form: its fields, then what the person will receive.
+// A modèle's form: its fields, then what the person will receive. Never
+// more than about half the screen, so the thread stays in view: it scrolls
+// inside, and the send button stays under it.
 .ReminderForm {
   border: 1px solid var(--color-ochre);
   border-radius: .5rem;
-  padding: .75rem 1rem;
+  padding: .5rem .75rem .625rem;
   background: var(--color-sable);
+  max-height: calc(50vh - 3rem);
+  max-height: calc(50dvh - 3rem);
+
+  @media (max-height: 40rem) {
+    max-height: 14rem;
+  }
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: .9rem;
 }
 
 .ReminderForm__header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: .5rem;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: .375rem;
 }
 
 .ReminderForm__free {
+  flex: none;
   background: none;
   border: 0;
   padding: 0;
@@ -232,58 +287,97 @@
   cursor: pointer;
   font: inherit;
   font-size: .85rem;
+  --hover: transparent;
+  --active: transparent;
 }
 
+// Date on its own row, then the short fields side by side as room allows
+// (heure, conseiller, lieu on one row on a computer).
 .ReminderForm__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .5rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .375rem .625rem;
+}
+
+.ReminderForm__field {
+  flex: 1 1 7rem;
+  min-width: 0;
 }
 
 .ReminderForm__field--date {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
+}
+
+.ReminderForm__field--time {
+  flex: 0 0 6.5rem;
+}
+
+.ReminderForm__field--place,
+.ReminderForm__field--text {
+  flex: 2 1 11rem;
 }
 
 .ReminderForm__label {
   display: block;
-  font-size: .8rem;
+  font-size: .75rem;
   font-weight: bold;
+  line-height: 1.25rem;
 }
 
 .ReminderForm__input,
 .ReminderForm__date {
   width: 100%;
-  padding: .3rem .4rem;
+  height: 2rem;
+  padding: .125rem .4rem;
   border: 1px solid var(--color-ochre);
   border-radius: .3rem;
   background: var(--color-white);
-  margin-top: .15rem;
   font: inherit;
+  font-size: .9rem;
+  text-overflow: ellipsis;
 }
 
 .ReminderForm__date {
+  flex: none;
   width: auto;
-  margin-top: 0;
+  height: 1.75rem;
 }
 
+// « Date » and the date input on one line, then the dates on one row that
+// scrolls sideways when it runs out of room.
+.ReminderForm__dates {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .25rem .5rem;
+}
+
+// The padding keeps the focus ring in view.
 .ReminderForm__chips {
+  grid-column: 1 / -1;
+  min-width: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: .3rem;
-  margin-top: .2rem;
+  overflow-x: auto;
+  padding: 3px;
+  margin: -3px;
+  scrollbar-width: thin;
 }
 
 .ReminderForm__chip {
+  flex: none;
+  white-space: nowrap;
   border: 1px solid var(--color-black);
   background: var(--color-white);
   color: var(--color-black);
   border-radius: 1rem;
-  padding: .1rem .6rem;
+  padding: 0 .625rem;
   font: inherit;
   font-size: .8rem;
+  line-height: 1.625rem;
   cursor: pointer;
-  // The app's buttons take their hover colour from --hover (_links.scss).
   --hover: var(--color-latte);
   --active: var(--color-peach);
 
@@ -304,10 +398,10 @@
 }
 
 .ReminderForm__preview {
-  margin-top: .75rem;
+  margin-top: .5rem;
   background: var(--color-white);
-  border-radius: .5rem;
-  padding: .6rem .8rem;
+  border-radius: .375rem;
+  padding: .375rem .625rem .5rem;
   line-height: 1.4;
 }
 
@@ -315,23 +409,22 @@
   display: block;
   font-size: .75rem;
   color: var(--text-tertiary);
-  margin-bottom: .2rem;
 }
 
+// Four lines at most: the rest scrolls inside.
 .ReminderForm__preview-text {
   margin: 0;
+  max-height: 5.6em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .ReminderForm__errors {
-  margin: .5rem 0 0;
+  margin: .375rem 0 0;
   padding-left: 1.25rem;
+  font-size: .85rem;
 }
 
 .ReminderForm__channel {
-  margin-top: .5rem;
-}
-
-.ReminderForm__field--place,
-.ReminderForm__field--text {
-  grid-column: 1 / -1;
+  margin-top: .375rem;
 }
