@@ -65,3 +65,12 @@
 .Template .cm-fieldset__element .Template__content {
   flex: 1;
 }
+
+// « Insérer »: only where there is a message box to take the words.
+body:not(:has(.MessageForm)) .Template__insert {
+  display: none;
+}
+
+.Template__insert {
+  align-self: center;
+}

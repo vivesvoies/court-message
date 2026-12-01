@@ -34,7 +34,7 @@ class KnockTest < ApplicationSystemTestCase
     find(".MessageForm__modele--free", text: "par WhatsApp (la personne devra appuyer pour le lire)").click
     assert_selector ".MessageForm__knock", visible: true
     assert_selector ".MessageForm__channel[data-state=whatsapp]",
-      text: "WhatsApp · la personne devra appuyer sur « Lire la réponse » pour lire votre message"
+      text: "WhatsApp · la personne appuiera sur « Lire la réponse »"
     select "vos démarches", from: "Au sujet de"
     fill_in "message[content]", with: "Bonjour Madame Haddad, votre dossier CAF est complet : vous pouvez venir le déposer jeudi."
     shot "02-composer-knock"
@@ -61,6 +61,22 @@ class KnockTest < ApplicationSystemTestCase
     assert_selector ".Message--outbound .Message__status-label", text: "Envoi en cours…"
     assert_selector ".MessageForm__channel[data-state=whatsapp]", text: "WhatsApp"
     shot "04-thread-released"
+  end
+
+  test "« Insérer » on the list waits for the agent to pick how the words go" do
+    create(:template, user: @agent, content: "Pensez à votre carte Vitale.")
+    visit team_conversation_url(@conversation.team, @conversation)
+    assert_selector ".MessageForm__modeles"
+
+    within(".Template", text: "Pensez à votre carte Vitale.") { click_on "Insérer" }
+    within(".Template", text: "Pensez à votre carte Vitale.") { click_on "Insérer" }
+
+    assert_selector ".MessageForm__modeles-hint", text: "Votre texte est prêt : choisissez comment l’envoyer."
+    assert_no_selector "textarea[name='message[content]']", visible: true
+    find(".MessageForm__modele--free", text: /par WhatsApp/).click
+    assert_field "message[content]", with: "Pensez à votre carte Vitale."
+    assert_selector ".MessageForm__knock", visible: true
+    assert_no_selector ".MessageForm__modeles-hint"
   end
 
   test "not tapped after a day: « Pas encore lu », and « Envoyer par SMS » sends it once" do

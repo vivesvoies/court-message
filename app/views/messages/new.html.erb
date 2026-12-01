@@ -5,7 +5,8 @@
       action: "turbo:submit-start->message-box#beforeSubmit
                turbo:submit-end->message-box#reset
                keydown->message-box#keydown
-               input->message-box#input"
+               input->message-box#input
+               templates:insert@window->message-box#insertText"
     }
   ) do |form| %>
     
@@ -36,6 +37,7 @@
             <% if knock %>
               <%# « par SMS » only when SMS reach the person. %>
               <p class="MessageForm__modeles-title"><%= t(".free_text") %></p>
+              <p class="MessageForm__modeles-hint" hidden data-message-box-target="insertedHint"><%= t(".text_inserted") %></p>
               <% if routes.first.sms? %>
                 <%= tag.button t(".free_text_by_sms"), type: "button", class: "MessageForm__modele MessageForm__modele--free",
                       data: { action: "message-box#freeText" } %>
@@ -71,8 +73,9 @@
           still goes with the form, and the server refuses it with why. %>
       <div class="MessageForm__attach">
         <% if picker %>
-          <%= tag.button type: "button", class: "cm-btn cm-btn--tertiary cm-icon-star MessageForm__attach-btn", title: t(".modeles"),
-                aria: { label: t(".modeles") }, data: { message_box_target: "modeleButton", action: "message-box#showModeles" } do %><% end %>
+          <% modeles_label = team_templates.any? ? t(".modeles") : t(".free_text_ways") %>
+          <%= tag.button type: "button", class: "cm-btn cm-btn--tertiary cm-icon-modeles MessageForm__attach-btn", title: modeles_label,
+                aria: { label: modeles_label }, data: { message_box_target: "modeleButton", action: "message-box#showModeles" } do %><% end %>
         <% end %>
         <%= form.file_field :media, accept: WhatsappMedia::SENT_TYPES.keys.join(","), class: "MessageForm__file",
               id: "message_media", data: { message_box_target: "file", action: "change->message-box#fileChosen" } %>
@@ -95,7 +98,8 @@
         <%= render "messages/channel", conversation: @message.conversation, routes: %>
         <% if knock %>
           <%= tag.div class: "MessageForm__channel", hidden: true, data: { message_box_target: "knockChannel", state: "whatsapp" } do %>
-            <span class="MessageForm__channel-text"><%= whatsapp_logo %> <%= t(".channel_knock", button: WhatsappKnock::TEMPLATES[knock.name]) %></span>
+            <% knock_line = t(".channel_knock", button: WhatsappKnock::TEMPLATES[knock.name]) %>
+            <span class="MessageForm__channel-text MessageForm__channel-text--one-line" title="<%= knock_line %>"><%= whatsapp_logo %> <%= knock_line %></span>
           <% end %>
         <% end %>
         <%# An agent's choice, never a default: a click, not the Enter key. %>

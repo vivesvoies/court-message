@@ -14,14 +14,17 @@
         <div class="ReminderForm__field ReminderForm__field--<%= field['type'] %>">
           <% case field["type"] %>
           <% when "date" %>
-            <span class="ReminderForm__label" id="<%= id %>_label"><%= field["label"] %></span>
-            <div class="ReminderForm__chips" role="group" aria-labelledby="<%= id %>_label">
-              <% reminder_date_chips.each do |date, label| %>
-                <%= tag.button label, type: "button", class: "ReminderForm__chip",
-                      data: { action: "message-box#chooseDate", date: date.iso8601, message_box_target: "dateChip" } %>
-              <% end %>
+            <%# The label, the date input on its right, then the dates in one click. %>
+            <div class="ReminderForm__dates" role="group" aria-labelledby="<%= id %>_label">
+              <span class="ReminderForm__label" id="<%= id %>_label"><%= field["label"] %></span>
               <%= date_field_tag name, nil, id:, class: "ReminderForm__date", min: Time.zone.today.iso8601,
                     aria: { label: t("messages.reminder.other_date") }, data: { message_box_target: "dateInput", action: "change->message-box#dateChanged" } %>
+              <div class="ReminderForm__chips">
+                <% reminder_date_chips.each do |date, label| %>
+                  <%= tag.button label, type: "button", class: "ReminderForm__chip", aria: { pressed: false },
+                        data: { action: "message-box#chooseDate", date: date.iso8601, message_box_target: "dateChip" } %>
+                <% end %>
+              </div>
             </div>
           <% when "time" %>
             <label for="<%= id %>" class="ReminderForm__label"><%= field["label"] %></label>

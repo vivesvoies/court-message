@@ -25,7 +25,7 @@ export default class extends Controller {
   static targets = ["textarea", "counter", "channel", "segments", "send", "sendAnyway",
     "file", "attach", "attachOff", "fileChosen", "fileName", "token",
     "picker", "reminderFrame", "reminderChannel", "preview", "dateChip", "dateInput", "modeleButton",
-    "knock", "knockChannel"];
+    "knock", "knockChannel", "insertedHint"];
 
   connect() {
     this.openOnModeles = this.hasPickerTarget && !this.pickerTarget.hidden
@@ -78,6 +78,9 @@ export default class extends Controller {
   }
 
   showMode() {
+    // The stylesheet lays a modèle's form out across the composer.
+    this.element.dataset.mode = this.mode
+    if (this.hasInsertedHintTarget && this.mode !== "picker") this.insertedHintTarget.hidden = true
     const free = this.mode === "free"
     const knock = this.mode === "knock"
     if (this.hasPickerTarget) this.pickerTarget.hidden = this.mode !== "picker"
@@ -95,6 +98,29 @@ export default class extends Controller {
     if (free && this.hasChannelTarget) this.applyState(this.channelTarget.dataset.state)
     else if (knock) this.applyState("knock")
     else if (this.mode === "picker") this.applyState("picker")
+  }
+
+  // « Insérer » on one of the agent's texts (templates/_template): its words
+  // go into the text box, at the cursor. A modèle's form gives way to the
+  // text box, as « Texte libre » does. When free text may go by SMS or behind
+  // a knock, the list stays open, says the words are ready, and they wait in
+  // the text box until the agent picks how to send them.
+  insertText(event) {
+    if (!this.hasTextareaTarget) return
+    event.preventDefault()
+    const text = event.detail.text
+    if (!this.writing && !this.hasKnockTarget) this.freeText()
+    const area = this.textareaTarget
+    if (this.writing) {
+      area.setRangeText(text, area.selectionStart, area.selectionEnd, "end")
+      area.focus()
+    } else {
+      this.showModeles()
+      // A second click on « Insérer » does not add the words twice.
+      if (!area.value.endsWith(text)) area.value = area.value.trim() === "" ? text : `${area.value}\n${text}`
+      if (this.hasInsertedHintTarget) this.insertedHintTarget.hidden = false
+    }
+    this.input()
   }
 
   reminderChannelTargetConnected(channel) {
