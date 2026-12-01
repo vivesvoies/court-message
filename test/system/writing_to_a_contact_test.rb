@@ -51,7 +51,7 @@ class WritingToAContactTest < ApplicationSystemTestCase
     assert_selector ".ContactIndex, .ContactPage"
 
     within ".TabBar" do
-      click_on "Modèles"
+      click_on "Mes textes"
     end
     assert_selector ".Templates, .TemplateList, [data-controller~=templates]"
 

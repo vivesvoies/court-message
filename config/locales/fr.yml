@@ -27,7 +27,7 @@ fr:
       home: "Accueil"
       conversations: "Messagerie"
       contacts: "Répertoire"
-      presets: "Modèles"
+      presets: "Mes textes"
       inbox: "Chat"
     viewer_detail_tab_bar:
       conversations: "Messagerie"
@@ -44,7 +44,7 @@ fr:
         other: "Les utilisateurs"
         default_template:
           title: "Example de template"
-          content: "Bonjour, ceci est un modèle de message. Vous pouvez me modifier et me conserver à votre guise afin d’avoir des réponses types prêtes à des demandes récurrentes"
+          content: "Bonjour, ceci est un exemple de texte enregistré. Vous pouvez le modifier, et garder ainsi des réponses toutes prêtes pour les demandes qui reviennent souvent."
     attributes:
       user:
         remember_me: Se souvenir de moi
@@ -408,21 +408,21 @@ fr:
 
   templates:
     templates_list:
-      my_templates: "Mes modèles"
-      new_template: "Nouveau modèle"
+      my_templates: "Mes textes"
+      new_template: "Nouveau texte"
     create:
-      success: "Nouveau template enregistré."
-      not_blank: "Impossible de crée un modèle vide"
+      success: "Texte enregistré."
+      not_blank: "Impossible d’enregistrer un texte vide."
     update:
       template_updated: ""
     form:
       update: "Enregistrer"
-      confirm_delete: "Voulez-vous vraiment supprimer le modèle ?"
+      confirm_delete: "Voulez-vous vraiment supprimer ce texte ?"
       delete: "Supprimer"
     destroy:
-      success: "Le modèle a été supprimé."
+      success: "Le texte a été supprimé."
     template:
-      confirm_delete: "Voulez-vous vraiment supprimer le modèle ?"
+      confirm_delete: "Voulez-vous vraiment supprimer ce texte ?"
       delete: "Supprimer"
       copy: "Copier"
       edit: "Modifier"
