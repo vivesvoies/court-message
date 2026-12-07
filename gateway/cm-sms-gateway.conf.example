@@ -20,6 +20,9 @@ claim_limit = 5
 # app). Permet de reprendre proprement après un crash ou un redémarrage sans
 # renvoyer un SMS déjà transmis au modem. Le répertoire est créé si besoin.
 state_file = /var/lib/cm-sms-gateway/state.json
+# Où ranger les SMS binaires (avis de MMS…), qui ne vont pas dans l'app.
+# Par défaut : le dossier binary-sms/ à côté du fichier d'état.
+# binary_sms_dir = /var/lib/cm-sms-gateway/binary-sms
 # URL optionnelle pingée après un cycle réussi, au plus une fois par minute
 # (style healthchecks.io, qui limite à 5 pings par minute et par check),
 # pour surveiller que le service tourne toujours indépendamment du modem.

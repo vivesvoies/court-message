@@ -217,6 +217,14 @@ version met à jour le démon et redémarre le service, sans toucher à
   redémarrage entre l'envoi et l'accusé de réception, ce journal évite de
   renvoyer deux fois le même SMS : au redémarrage, le démon retente
   uniquement l'accusé de réception pour les entrées en attente.
+- **SMS binaires (`binary_sms_dir`)** : un SMS 8 bits (avis de MMS, WAP
+  push…) ne contient pas de texte pour l'agent. Le démon l'enregistre tel
+  quel dans un fichier JSON (par défaut `/var/lib/cm-sms-gateway/binary-sms/`,
+  préfixe `mms_notice-` pour un avis de MMS), le journalise, puis le retire de
+  la SIM ; il n'apparaît pas dans l'application. Si le fichier ne peut pas
+  être écrit, le SMS reste sur la SIM jusqu'au cycle suivant, et le démon
+  cesse de pinger `healthcheck_url` tant que l'échec dure (sans déclarer le
+  modem en panne, ce qui ferait basculer la ligne).
 - Les statuts des messages (`unsent` → `submitted` → `delivered`/`failed`)
   suivent le cycle habituel, alimenté ici par le démon.
 - **Accusés de réception (`status_port`)** : chaque SMS part avec une
