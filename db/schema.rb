@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_100900) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -33,6 +33,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.string "origin", default: "agent", null: false
     t.datetime "blocked_at"
     t.bigint "blocked_by_id"
+    t.datetime "sms_refused_at"
+    t.bigint "whatsapp_recipient_id"
     t.index ["blocked_by_id"], name: "index_contacts_on_blocked_by_id"
     t.index ["created_by_id"], name: "index_contacts_on_created_by_id"
     t.index ["notes_last_editor_id"], name: "index_contacts_on_notes_last_editor_id"
@@ -40,6 +42,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.index ["team_id", "phone"], name: "index_contacts_on_team_id_and_phone", unique: true
     t.index ["team_id"], name: "index_contacts_on_team_id"
     t.index ["team_id"], name: "index_contacts_unidentified_by_team", where: "(((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))"
+    t.index ["whatsapp_recipient_id"], name: "index_contacts_on_whatsapp_recipient_id", where: "(whatsapp_recipient_id IS NOT NULL)"
   end
 
   create_table "conversations", force: :cascade do |t|
@@ -69,6 +72,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.index ["user_id"], name: "index_memberships_on_user_id"
   end
 
+  create_table "message_attempts", force: :cascade do |t|
+    t.bigint "message_id", null: false
+    t.string "channel", null: false
+    t.string "kind", null: false
+    t.uuid "reference", default: -> { "gen_random_uuid()" }, null: false
+    t.string "provider_message_id"
+    t.string "status", default: "pending", null: false
+    t.string "error_code"
+    t.jsonb "error_details"
+    t.string "billing_category"
+    t.boolean "billable"
+    t.decimal "price_cents", precision: 10, scale: 4
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["message_id"], name: "index_message_attempts_on_message_id"
+    t.index ["message_id"], name: "index_message_attempts_one_pending_per_message", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["provider_message_id"], name: "index_message_attempts_on_provider_message_id", unique: true, where: "(provider_message_id IS NOT NULL)"
+    t.index ["reference"], name: "index_message_attempts_on_reference", unique: true
+  end
+
   create_table "messages", force: :cascade do |t|
     t.string "content"
     t.bigint "conversation_id", null: false
@@ -81,12 +104,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.datetime "updated_at", null: false
     t.bigint "phone_line_id"
     t.datetime "claimed_at"
+    t.string "channel", default: "sms", null: false
+    t.boolean "channel_pinned", default: false, null: false
+    t.jsonb "fields"
+    t.datetime "event_at"
+    t.bigint "whatsapp_template_id"
+    t.string "provider_message_id"
     t.index "((provider_info ->> 'modem_message_id'::text))", name: "index_messages_on_modem_message_id", where: "((provider_info ->> 'modem_message_id'::text) IS NOT NULL)"
     t.index ["conversation_id"], name: "index_messages_on_conversation_id"
     t.index ["outbound_uuid"], name: "index_messages_on_outbound_uuid"
-    t.index ["phone_line_id", "created_at"], name: "index_messages_on_unsent_claimable", where: "(status = 'unsent'::message_status)"
+    t.index ["phone_line_id", "created_at"], name: "index_messages_on_unsent_sms_claimable", where: "((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))"
     t.index ["phone_line_id"], name: "index_messages_on_phone_line_id"
+    t.index ["provider_message_id"], name: "index_messages_on_provider_message_id", unique: true, where: "(provider_message_id IS NOT NULL)"
     t.index ["sender_type", "sender_id"], name: "index_messages_on_sender"
+    t.index ["whatsapp_template_id"], name: "index_messages_on_whatsapp_template_id", where: "(whatsapp_template_id IS NOT NULL)"
   end
 
   create_table "phone_lines", force: :cascade do |t|
@@ -107,11 +138,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.datetime "loopback_requested_at"
     t.datetime "loopback_confirmed_at"
     t.bigint "inbound_team_id"
+    t.string "whatsapp_phone_number_id"
+    t.string "whatsapp_business_account_id"
     t.index ["default"], name: "index_phone_lines_on_single_default", unique: true, where: "(\"default\" = true)"
     t.index ["fallback_phone_line_id"], name: "index_phone_lines_on_fallback_phone_line_id"
     t.index ["inbound_team_id"], name: "index_phone_lines_on_inbound_team_id"
     t.index ["phone"], name: "index_phone_lines_on_phone", unique: true
     t.index ["sms_gateway_id"], name: "index_phone_lines_on_sms_gateway_id"
+    t.index ["whatsapp_phone_number_id"], name: "index_phone_lines_on_whatsapp_phone_number_id", unique: true, where: "(whatsapp_phone_number_id IS NOT NULL)"
   end
 
   create_table "sms_gateways", force: :cascade do |t|
@@ -177,19 +211,72 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_100000) do
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
   end
 
+  create_table "whatsapp_events", force: :cascade do |t|
+    t.jsonb "payload", null: false
+    t.string "dedup_key"
+    t.datetime "received_at", null: false
+    t.datetime "processed_at"
+    t.text "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["dedup_key"], name: "index_whatsapp_events_on_dedup_key", unique: true, where: "(dedup_key IS NOT NULL)"
+    t.index ["received_at"], name: "index_whatsapp_events_unprocessed", where: "(processed_at IS NULL)"
+  end
+
+  create_table "whatsapp_recipients", force: :cascade do |t|
+    t.bigint "phone_line_id", null: false
+    t.string "bsuid"
+    t.string "phone"
+    t.string "profile_name"
+    t.datetime "opted_in_at"
+    t.string "opt_in_source"
+    t.bigint "opted_in_by_id"
+    t.datetime "stopped_at"
+    t.bigint "stopped_by_id"
+    t.datetime "last_inbound_at"
+    t.datetime "unreachable_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["opted_in_by_id"], name: "index_whatsapp_recipients_on_opted_in_by_id"
+    t.index ["phone_line_id", "bsuid"], name: "index_whatsapp_recipients_on_phone_line_id_and_bsuid", unique: true, where: "(bsuid IS NOT NULL)"
+    t.index ["phone_line_id", "phone"], name: "index_whatsapp_recipients_on_phone_line_id_and_phone", unique: true, where: "(phone IS NOT NULL)"
+    t.index ["stopped_by_id"], name: "index_whatsapp_recipients_on_stopped_by_id"
+    t.check_constraint "bsuid IS NOT NULL OR phone IS NOT NULL", name: "whatsapp_recipients_identified"
+  end
+
+  create_table "whatsapp_templates", force: :cascade do |t|
+    t.string "whatsapp_business_account_id", null: false
+    t.string "name", null: false
+    t.string "language", null: false
+    t.string "template_key"
+    t.string "variant", default: "standard", null: false
+    t.string "category", null: false
+    t.string "status", default: "pending", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["whatsapp_business_account_id", "name", "language"], name: "index_whatsapp_templates_on_meta_name", unique: true
+    t.index ["whatsapp_business_account_id", "template_key", "language", "variant"], name: "index_whatsapp_templates_on_modele", unique: true, where: "(template_key IS NOT NULL)"
+  end
+
   add_foreign_key "contacts", "teams"
   add_foreign_key "contacts", "users", column: "blocked_by_id"
   add_foreign_key "contacts", "users", column: "created_by_id"
   add_foreign_key "contacts", "users", column: "notes_last_editor_id"
+  add_foreign_key "contacts", "whatsapp_recipients"
   add_foreign_key "conversations", "contacts"
   add_foreign_key "conversations", "messages", column: "last_message_id"
   add_foreign_key "memberships", "teams"
   add_foreign_key "memberships", "users"
+  add_foreign_key "message_attempts", "messages"
   add_foreign_key "messages", "conversations"
   add_foreign_key "messages", "phone_lines"
+  add_foreign_key "messages", "whatsapp_templates"
   add_foreign_key "phone_lines", "phone_lines", column: "fallback_phone_line_id"
   add_foreign_key "phone_lines", "sms_gateways"
   add_foreign_key "phone_lines", "teams", column: "inbound_team_id"
   add_foreign_key "teams", "phone_lines"
   add_foreign_key "templates", "users"
+  add_foreign_key "whatsapp_recipients", "phone_lines"
+  add_foreign_key "whatsapp_recipients", "users", column: "opted_in_by_id"
+  add_foreign_key "whatsapp_recipients", "users", column: "stopped_by_id"
 end

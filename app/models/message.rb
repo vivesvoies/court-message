@@ -2,32 +2,41 @@
 #
 # Table name: messages
 #
-#  id              :bigint           not null, primary key
-#  claimed_at      :datetime
-#  content         :string
-#  outbound_uuid   :uuid
-#  provider_info   :jsonb
-#  sender_type     :string           not null
-#  status          :enum             default("unsent"), not null
-#  created_at      :datetime         not null
-#  updated_at      :datetime         not null
-#  conversation_id :bigint           not null
-#  phone_line_id   :bigint
-#  sender_id       :bigint           not null
+#  id                   :bigint           not null, primary key
+#  channel              :string           default("sms"), not null
+#  channel_pinned       :boolean          default(FALSE), not null
+#  claimed_at           :datetime
+#  content              :string
+#  event_at             :datetime
+#  fields               :jsonb
+#  outbound_uuid        :uuid
+#  provider_info        :jsonb
+#  sender_type          :string           not null
+#  status               :enum             default("unsent"), not null
+#  created_at           :datetime         not null
+#  updated_at           :datetime         not null
+#  conversation_id      :bigint           not null
+#  phone_line_id        :bigint
+#  provider_message_id  :string
+#  sender_id            :bigint           not null
+#  whatsapp_template_id :bigint
 #
 # Indexes
 #
-#  index_messages_on_conversation_id   (conversation_id)
-#  index_messages_on_modem_message_id  (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
-#  index_messages_on_outbound_uuid     (outbound_uuid)
-#  index_messages_on_phone_line_id     (phone_line_id)
-#  index_messages_on_sender            (sender_type,sender_id)
-#  index_messages_on_unsent_claimable  (phone_line_id,created_at) WHERE (status = 'unsent'::message_status)
+#  index_messages_on_conversation_id       (conversation_id)
+#  index_messages_on_modem_message_id      (((provider_info ->> 'modem_message_id'::text))) WHERE ((provider_info ->> 'modem_message_id'::text) IS NOT NULL)
+#  index_messages_on_outbound_uuid         (outbound_uuid)
+#  index_messages_on_phone_line_id         (phone_line_id)
+#  index_messages_on_provider_message_id   (provider_message_id) UNIQUE WHERE (provider_message_id IS NOT NULL)
+#  index_messages_on_sender                (sender_type,sender_id)
+#  index_messages_on_unsent_sms_claimable  (phone_line_id,created_at) WHERE ((status = 'unsent'::message_status) AND ((channel)::text = 'sms'::text))
+#  index_messages_on_whatsapp_template_id  (whatsapp_template_id) WHERE (whatsapp_template_id IS NOT NULL)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (conversation_id => conversations.id)
 #  fk_rails_...  (phone_line_id => phone_lines.id)
+#  fk_rails_...  (whatsapp_template_id => whatsapp_templates.id)
 #
 class Message < ApplicationRecord
   enum :status, {
@@ -42,9 +51,24 @@ class Message < ApplicationRecord
     deleted: "deleted"
   }, suffix: true
 
+  # Which way the message went or came. The line is shared by both channels,
+  # so every query of the SMS path (gateway claims, fallback, health checks,
+  # status reports) selects `sms_channel`: a WhatsApp message must never be
+  # claimed, re-routed or counted as an SMS. `channel_pinned` says routing
+  # may no longer change it (the agent chose, or SMS took over a WhatsApp
+  # send).
+  enum :channel, { sms: "sms", whatsapp: "whatsapp" }, suffix: true, validate: true
+
   belongs_to :conversation, touch: true
   belongs_to :sender, polymorphic: true
   belongs_to :phone_line, optional: true
+  # The Meta template a WhatsApp message went with, when it opened the
+  # conversation. `fields` holds the modèle's values and `event_at` the
+  # appointment's start: the text can be rendered again for an SMS, and the
+  # appointment bounds how long the reminder may wait on WhatsApp.
+  belongs_to :whatsapp_template, optional: true
+  # Each submission to a provider (WhatsApp for now), see MessageAttempt.
+  has_many :attempts, class_name: "MessageAttempt", dependent: :delete_all
   delegate :team, to: :conversation
   after_create :associate_user_with_conversation
   after_save :update_conversation_last_message, if: :saved_change_to_conversation_id?
@@ -91,9 +115,10 @@ class Message < ApplicationRecord
 
   # Sent messages handed to a provider whose answer was never saved (the app
   # died mid-send): they may have gone out. `before` leaves time for the
-  # answer of a send in progress.
+  # answer of a send in progress. SMS only: a WhatsApp send never has an
+  # outbound_uuid, its attempts say whether it went out.
   scope :unanswered_submissions, ->(before:) {
-    unsent_status.where(outbound_uuid: nil)
+    sms_channel.unsent_status.where(outbound_uuid: nil)
       .where("provider_info->'submission'->>'at' < ?", before.utc.iso8601)
   }
 
@@ -111,19 +136,24 @@ class Message < ApplicationRecord
   # callbacks racing each other cannot both read the old status: with FOR NO
   # KEY UPDATE, which does not block the foreign key check of a conversation
   # pointing at this message as its last one. Call it on a record without
-  # unsaved changes (the lock reloads it). Returns
-  # false for a status no provider may set or a failed save; true otherwise,
-  # including when a late "submitted" is ignored.
+  # unsaved changes (the lock reloads it). Returns false for a status no
+  # provider may set or a failed save; true otherwise, including when a
+  # status is ignored because it is outranked (see #outranks?).
   def record_provider_status!(new_status, report: nil)
     new_status = new_status.to_s
     return false unless PROVIDER_STATUSES.include?(new_status)
 
     with_lock("FOR NO KEY UPDATE") do
-      next true if new_status == "submitted" && FINAL_STATUSES.include?(status)
+      next true if outranks?(new_status)
 
       self.provider_info = (provider_info || {}).merge("delivery_report" => report) if report.present?
       self.status = new_status
-      save
+      next false unless save
+
+      # The network's verdict on an SMS tells whether SMS reach this person.
+      # (The recount filters SMS itself; this only spares a WhatsApp report the contact's lock.)
+      conversation.contact.recheck_sms_refusal! if sms_channel? && Contact::SMS_VERDICT_STATUSES.include?(new_status)
+      true
     end
   end
 
@@ -151,6 +181,18 @@ class Message < ApplicationRecord
   end
 
   private
+
+  # Whether the current status must stay over the one just reported, which
+  # may be late, repeated or out of order. A rank: "submitted" comes before
+  # any final word from the network; "delivered" (the phone has it) is the
+  # last word, and no later failure, refusal or expiry replaces it. Below
+  # "delivered", the newest report wins: a modem failure retried by the
+  # gateway goes back to "submitted".
+  def outranks?(new_status)
+    return new_status != "delivered" if delivered_status?
+
+    new_status == "submitted" && FINAL_STATUSES.include?(status)
+  end
 
   def associate_user_with_conversation
     if sender_type == "User"

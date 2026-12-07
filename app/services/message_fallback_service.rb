@@ -9,6 +9,9 @@
 #
 # Claimed-but-unacknowledged messages are deliberately left alone: the SMS
 # may already have left the modem, so re-sending risks a duplicate.
+#
+# SMS only: a WhatsApp message on the same line falls back by its own rules,
+# and moved here it would be sent a second time, by SMS.
 # SmsGatewayHealthService raises an alert for those instead.
 #
 # Run periodically via `rake sms_gateway:failover` (see cron.json), or on
@@ -49,7 +52,7 @@ class MessageFallbackService
   def stuck_messages(line)
     deadline = line.active? ? line.fallback_after_minutes.minutes : 0.minutes
 
-    line.messages.unsent_status
+    line.messages.sms_channel.unsent_status
       .where(claimed_at: nil).where.not(outbound_uuid: nil)
       .where(created_at: ..deadline.ago)
       .reject { |message| already_failed_over?(message) }
@@ -59,7 +62,7 @@ class MessageFallbackService
   # went through a gateway; Vonage failures are surfaced to the user at send
   # time and are not retried here).
   def failed_messages(line)
-    line.messages.failed_status
+    line.messages.sms_channel.failed_status
       .where.not(claimed_at: nil)
       .where(updated_at: FAILED_RETRY_WINDOW.ago..)
       .reject { |message| already_failed_over?(message) }
@@ -97,7 +100,8 @@ class MessageFallbackService
   # row no longer matches: nothing is moved, the gateway sends it) or finds
   # the message gone from its lines. Either way it is sent once.
   def take_over(message, from:, to:)
-    Message.where(id: message.id, phone_line_id: from.id, status: message.status, claimed_at: message.claimed_at)
+    Message.sms_channel
+      .where(id: message.id, phone_line_id: from.id, status: message.status, claimed_at: message.claimed_at)
       .update_all(phone_line_id: to.id, claimed_at: nil, updated_at: Time.current) == 1
   end
 end

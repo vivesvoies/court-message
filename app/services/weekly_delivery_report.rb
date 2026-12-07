@@ -26,7 +26,8 @@ class WeeklyDeliveryReport
   private
 
   def line_report(line)
-    messages = line.messages.where(created_at: from...to)
+    # SMS only: WhatsApp messages on the same line fail and arrive their own way.
+    messages = line.messages.sms_channel.where(created_at: from...to)
     outbound = messages.where(sender_type: "User").to_a
     refused = outbound.select { |message| REFUSED_STATUSES.include?(message.status) }
     pending = outbound.select(&:delivery_pending?)
