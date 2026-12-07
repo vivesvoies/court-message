@@ -67,6 +67,12 @@ REPORT_WAIT = timedelta(days=3)
 # test (see Daemon.send_loopback), followed by the app's single-use code.
 LOOPBACK_PREFIX = "CM loopback "
 
+# Where binary SMS (MMS notices, WAP push…) are kept, next to the state file
+# unless the config says otherwise: they carry no text for the app.
+BINARY_SMS_DIR = "binary-sms"
+# Destination port of a WAP push (2948): what an MMS notice is sent to.
+WAP_PUSH_PORT = 2948
+
 # gammu GetNetworkInfo() states in which the modem can send SMS.
 REGISTERED_STATES = {"HomeNetwork", "RoamingNetwork"}
 
@@ -442,6 +448,27 @@ class Modem:
         return max(expected - len(linked_message), 0)
 
     @staticmethod
+    def is_binary(linked_message):
+        """True for an 8-bit SMS (an MMS notice, a WAP push…): gammu gives its
+        text as bytes, which are data for a phone, not words for an agent."""
+        return any(
+            part.get("Coding") == "8bit" or isinstance(part.get("Text"), bytes)
+            for part in linked_message
+        )
+
+    @staticmethod
+    def destination_port(udh):
+        """The application port a UDH addresses (information element 0x05,
+        16-bit ports), or None."""
+        index = 1  # udh[0] is the header length
+        while index + 1 < len(udh):
+            element, length = udh[index], udh[index + 1]
+            if element == 0x05 and length == 4 and index + 3 < len(udh):
+                return int.from_bytes(udh[index + 2:index + 4], "big")
+            index += 2 + length
+        return None
+
+    @staticmethod
     def decode(linked_message):
         """Returns (sender, text, received_at ISO 8601) for a linked group."""
         decoded = gammu.DecodeSMS(linked_message)
@@ -633,11 +660,17 @@ class Daemon:
         self.client = AppClient(app["url"], app["token"], app["line_phone"])
         self.gammu_config = modem.get("gammu_config", "/etc/gammurc")
         self.gammu_section = modem.getint("gammu_section", fallback=0)
-        self.journal = Journal(app.get("state_file", fallback=DEFAULT_STATE_FILE))
+        state_file = app.get("state_file", fallback=DEFAULT_STATE_FILE)
+        self.journal = Journal(state_file)
+        self.binary_sms_dir = app.get(
+            "binary_sms_dir",
+            fallback=os.path.join(os.path.dirname(state_file), BINARY_SMS_DIR),
+        )
         self.reset_flag = modem.get("reset_flag", fallback=DEFAULT_RESET_FLAG)
         self.reset_after_failures = modem.getint("reset_after_failures", fallback=3)
         self.init_failures = 0
         self.last_error = None
+        self.archive_failed = False
         self.registered = None
         status_port = modem.get("status_port", fallback=None)
         self.status_port = StatusPort(status_port) if status_port else None
@@ -717,6 +750,7 @@ class Daemon:
         while self.running:
             sd_notify("WATCHDOG=1")
             self.last_error = None
+            self.archive_failed = False
             cycle_ok = True
             try:
                 if self.modem is None:
@@ -735,7 +769,10 @@ class Daemon:
                     self.registered = None
             self.outages.observe(self.modem is not None)
             self._report_heartbeat()
-            if cycle_ok:
+            # A binary SMS stuck on the SIM is not a modem problem (the line
+            # must not fail over), but the SIM fills up: let the dead-man's
+            # switch raise the alarm.
+            if cycle_ok and not self.archive_failed:
                 self._ping_healthcheck()
             for _ in range(self.poll_interval):
                 if not self.running:
@@ -876,6 +913,10 @@ class Daemon:
         for linked_message in self.modem.read_inbox():
             if self._waiting_for_parts(linked_message):
                 continue
+            if Modem.is_binary(linked_message):
+                if self._archive_binary(linked_message):
+                    self.modem.delete(linked_message)
+                continue
             sender, text, received_at = Modem.decode(linked_message)
             if not text or not text.strip():
                 # The app rejects blank text; forwarding it would just be a
@@ -914,6 +955,45 @@ class Daemon:
                 continue
             if delivered:
                 self.modem.delete(linked_message)
+
+    def _archive_binary(self, linked_message):
+        """Keeps a binary SMS in a file on the Pi, never in the app: its
+        content means nothing to an agent. The file name comes from the
+        content, so a crash before the SIM deletion only rewrites the same
+        file next cycle. Returns False when it could not be written: the SMS
+        then stays on the SIM, its only copy."""
+        first = linked_message[0]
+        received_at = first.get("DateTime")
+        parts = []
+        for part in linked_message:
+            text = part.get("Text") or b""
+            if isinstance(text, str):
+                text = text.encode("utf-8")
+            udh = (part.get("UDH") or {}).get("Text") or b""
+            parts.append({"coding": part.get("Coding"), "udh_hex": udh.hex(), "text_hex": text.hex()})
+        kind = "binary"
+        if any(Modem.destination_port(bytes.fromhex(p["udh_hex"])) == WAP_PUSH_PORT for p in parts):
+            kind = "mms_notice"
+        record = {
+            "kind": kind,
+            "sender": first.get("Number"),
+            "received_at": received_at.isoformat() if received_at else None,
+            "parts": parts,
+        }
+        digest = hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()[:16]
+        path = os.path.join(self.binary_sms_dir, f"{kind}-{digest}.json")
+        try:
+            os.makedirs(self.binary_sms_dir, exist_ok=True)
+            tmp_path = f"{path}.tmp"
+            with open(tmp_path, "w", encoding="utf-8") as handle:
+                json.dump(record, handle, indent=1)
+            os.replace(tmp_path, path)
+        except OSError as error:
+            log.error("could not archive binary SMS from %s, kept on the SIM: %s", record["sender"], error)
+            self.archive_failed = True
+            return False
+        log.warning("received %s from %s at %s; archived to %s", kind, record["sender"], record["received_at"], path)
+        return True
 
     def _is_loopback(self, sender, text):
         return text.strip().startswith(LOOPBACK_PREFIX) and same_recipient(sender, self.client.line_phone)

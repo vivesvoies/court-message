@@ -11,6 +11,7 @@ import sys
 import tempfile
 import types
 import unittest
+from datetime import datetime
 from unittest import mock
 
 # Stand-in for python3-gammu, which needs libgammu and a modem. Installed
@@ -110,6 +111,8 @@ class DaemonTestCase(unittest.TestCase):
             side_effect=modem_factory,
             decode=real.decode,
             missing_parts=real.missing_parts,
+            is_binary=real.is_binary,
+            destination_port=real.destination_port,
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -888,6 +891,128 @@ class LoopbackTest(DaemonTestCase):
 
         daemon.client.report_loopback.assert_not_called()
         daemon.client.push_inbound.assert_called_once()
+
+
+def mms_notice():
+    """An MMS notice as gammu reads it: 8-bit, a WAP push UDH, bytes text."""
+    part = sms_part(
+        b"\x00\x06\x04\x01\xbe\xaf\x84\x8c\x82\x98abc\x00\x8d\x92\x89\x18\x80"
+        b"+33639980001/TYPE=PLMN\x00\x83http://mms.test/mms.php?abc\x00"
+    )
+    part["Number"] = "+33639980001"
+    part["DateTime"] = datetime(2026, 12, 7, 8, 58, 23)
+    part["Coding"] = "8bit"
+    part["UDH"] = {"Type": "UserUDH", "Text": b"\x06\x05\x04\x0b\x84\x23\xf0", "AllParts": -1}
+    return part
+
+
+class BinarySmsTest(DaemonTestCase):
+    def build(self, inbox):
+        decode = mock.patch.object(gateway.gammu, "DecodeSMS", return_value=None, create=True)
+        decode.start()
+        self.addCleanup(decode.stop)
+        self.modem = FakeModem(inbox=inbox)
+        daemon = self.build_daemon(lambda *_: self.modem)
+        daemon.client.push_inbound.return_value = True
+        return daemon
+
+    def archived(self, daemon):
+        if not os.path.isdir(daemon.binary_sms_dir):
+            return []
+        return sorted(os.listdir(daemon.binary_sms_dir))
+
+    def test_archives_an_mms_notice_off_the_sim_without_showing_it(self):
+        daemon = self.build([[mms_notice()]])
+
+        daemon.deliver_inbound()
+
+        daemon.client.push_inbound.assert_not_called()
+        self.assertEqual([], self.modem.inbox, "it leaves the SIM")
+        [name] = self.archived(daemon)
+        self.assertTrue(name.startswith("mms_notice-"))
+        with open(os.path.join(daemon.binary_sms_dir, name), encoding="utf-8") as handle:
+            record = gateway.json.load(handle)
+        self.assertEqual("+33639980001", record["sender"])
+        self.assertIn(b"http://mms.test/mms.php?abc", bytes.fromhex(record["parts"][0]["text_hex"]))
+
+    def test_still_delivers_the_sms_that_follows_an_mms_notice(self):
+        daemon = self.build([[mms_notice()], [sms_part("J'arrive")]])
+
+        daemon.deliver_inbound()
+
+        daemon.client.push_inbound.assert_called_once()
+        self.assertEqual("J'arrive", daemon.client.push_inbound.call_args.args[1])
+        self.assertEqual([], self.modem.inbox)
+
+    def test_keeps_a_binary_sms_on_the_sim_when_it_cannot_be_archived(self):
+        daemon = self.build([[mms_notice()]])
+        blocker = os.path.join(os.path.dirname(self.state_file), "binary-sms")
+        with open(blocker, "w"):
+            pass  # a file where the directory should go
+
+        daemon.deliver_inbound()
+
+        self.assertEqual(1, len(self.modem.inbox))
+        daemon.client.push_inbound.assert_not_called()
+
+    def test_skips_the_healthcheck_ping_while_a_binary_sms_cannot_be_archived(self):
+        daemon = self.build([[mms_notice()]])
+        daemon.client.claim_messages.return_value = []
+        with open(os.path.join(os.path.dirname(self.state_file), "binary-sms"), "w"):
+            pass
+
+        def stop(_seconds):
+            daemon.running = False
+
+        with mock.patch.object(daemon, "_ping_healthcheck") as ping, \
+                mock.patch.object(gateway.time, "sleep", side_effect=stop):
+            daemon.run()
+
+        ping.assert_not_called()
+        daemon.client.report_heartbeat.assert_called_once()
+        self.assertTrue(daemon.client.report_heartbeat.call_args.args[0], "the modem itself is fine")
+
+    def test_treats_bytes_text_as_binary_whatever_the_coding_says(self):
+        part = sms_part(b"\x00\x01")
+        self.assertTrue(gateway.Modem.is_binary([part]))
+
+    def test_treats_an_8bit_coding_as_binary_whatever_the_text_type(self):
+        part = sms_part("abc")
+        part["Coding"] = "8bit"
+        self.assertTrue(gateway.Modem.is_binary([part]))
+
+    def test_leaves_ordinary_text_alone(self):
+        self.assertFalse(gateway.Modem.is_binary([sms_part("Bonjour")]))
+
+    def test_reads_the_destination_port_from_the_header(self):
+        port = gateway.Modem.destination_port
+        self.assertEqual(2948, port(bytes.fromhex("0605040b8423f0")))
+        # Concatenation header first, ports next.
+        self.assertEqual(2948, port(bytes.fromhex("0b0003420201" "05040b8423f0")))
+        # 0b84 as a source port only.
+        self.assertEqual(9200, port(bytes.fromhex("06050423f00b84")))
+        self.assertIsNone(port(bytes.fromhex("050003420201")))
+        self.assertIsNone(port(b""))
+
+    def test_archives_a_binary_sms_to_another_port_under_its_own_kind(self):
+        part = mms_notice()
+        part["UDH"]["Text"] = bytes.fromhex("06050423f00b84")
+        daemon = self.build([[part]])
+
+        daemon.deliver_inbound()
+
+        [name] = self.archived(daemon)
+        self.assertTrue(name.startswith("binary-"))
+
+    def test_archives_the_same_sms_once_if_deleting_it_failed(self):
+        notice = mms_notice()
+        daemon = self.build([[notice]])
+        self.modem.delete = lambda _message: None  # stays on the SIM
+
+        daemon.deliver_inbound()
+        daemon.deliver_inbound()
+
+        self.assertEqual(1, len(self.archived(daemon)))
 
 
 class SdNotifyTest(unittest.TestCase):
