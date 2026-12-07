@@ -6,6 +6,9 @@ require "active_support/core_ext/integer/time"
 # and recreated between test runs. Don't rely on the data there!
 
 Rails.application.configure do
+  # Keep each log under 100 MB: test.log once reached 1.5 GB.
+  config.log_file_size = 100.megabytes
+
   # Settings specified here will take precedence over those in config/application.rb.
 
   # Devise needs this
