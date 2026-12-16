@@ -68,6 +68,28 @@ class InboundMessagesServiceTest < ActionMailer::TestCase
     assert_includes ActionMailer::Base.deliveries.last.body.to_s, "Free Mobile"
   end
 
+  test "files an SMS from a named sender in its conversation, unread, without emailing it" do
+    immersion = create(:contact, :named_sender, team: @team)
+
+    outcome, service = nil
+    assert_no_difference("Contact.count") do
+      assert_emails(0) { outcome, service = receive(from: "ImmerFacile", text: "Une demande d’immersion vous attend") }
+    end
+
+    assert_equal :saved, outcome
+    assert_equal immersion, service.message.sender
+    assert_not immersion.conversation.read
+    assert_equal "Une demande d’immersion vous attend", immersion.conversation.messages.last.content
+  end
+
+  test "ignores an SMS from a named sender its team blocked" do
+    create(:contact, :named_sender, team: @team).block!(by: @admin)
+
+    assert_no_difference("Message.count") do
+      assert_emails(0) { assert_equal :ignored, receive(from: "ImmerFacile").first }
+    end
+  end
+
   test "emails super admins an unknown number on a line without a reception team" do
     @line.update!(inbound_team: nil)
 

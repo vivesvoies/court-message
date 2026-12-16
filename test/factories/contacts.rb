@@ -10,6 +10,7 @@
 #  notes_updated_at     :datetime
 #  origin               :string           default("agent"), not null
 #  phone                :string
+#  sender_name          :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #  blocked_by_id        :bigint
@@ -19,13 +20,14 @@
 #
 # Indexes
 #
-#  index_contacts_on_blocked_by_id         (blocked_by_id)
-#  index_contacts_on_created_by_id         (created_by_id)
-#  index_contacts_on_notes_last_editor_id  (notes_last_editor_id)
-#  index_contacts_on_phone                 (phone)
-#  index_contacts_on_team_id               (team_id)
-#  index_contacts_on_team_id_and_phone     (team_id,phone) UNIQUE
-#  index_contacts_unidentified_by_team     (team_id) WHERE (((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))
+#  index_contacts_on_blocked_by_id            (blocked_by_id)
+#  index_contacts_on_created_by_id            (created_by_id)
+#  index_contacts_on_notes_last_editor_id     (notes_last_editor_id)
+#  index_contacts_on_phone                    (phone)
+#  index_contacts_on_team_id                  (team_id)
+#  index_contacts_on_team_id_and_phone        (team_id,phone) UNIQUE
+#  index_contacts_on_team_id_and_sender_name  (team_id, lower((sender_name)::text)) UNIQUE WHERE (sender_name IS NOT NULL)
+#  index_contacts_unidentified_by_team        (team_id) WHERE (((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))
 #
 # Foreign Keys
 #
@@ -44,6 +46,12 @@ FactoryBot.define do
 
     trait :with_conversation do
       conversation
+    end
+
+    trait :named_sender do
+      name { "Immersion Facilitée" }
+      phone { nil }
+      sender_name { "ImmerFacile" }
     end
   end
 end

@@ -34,6 +34,31 @@ class InboundRoutingTest < ActiveSupport::TestCase
     assert_equal :new_contact, route("+33639980001").outcome
   end
 
+  test "routes a named sender to the contact a super admin gave that name" do
+    immersion = create(:contact, :named_sender, team: @reception_team)
+
+    assert_equal :contact, route("ImmerFacile").outcome
+    assert_equal immersion, route("immerfacile").contact
+    assert_equal :not_a_person, route("Free Mobile").outcome
+  end
+
+  test "picks a named sender's team the way it picks a number's" do
+    create(:contact, :named_sender, team: @reception_team)
+    mine = create(:contact, :named_sender, team: @sending_team)
+    archived = create(:team)
+    create(:contact, :named_sender, team: archived, created_at: 2.days.ago)
+    archived.archive!
+
+    assert_equal mine, route("ImmerFacile").contact
+  end
+
+  test "a named sender is not a known number" do
+    create(:contact, :named_sender, team: @reception_team, sender_name: "2050")
+
+    assert_equal :contact, route("2050").outcome
+    assert_equal :new_contact, route("+33639980001").outcome
+  end
+
   test "tells people from senders that are not" do
     assert InboundRouting.new(from: "+33639980001").person?
     assert InboundRouting.new(from: "0639980001").person?

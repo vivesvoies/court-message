@@ -51,6 +51,7 @@ class Message < ApplicationRecord
   before_destroy :reassign_conversation_last_message
 
   validates_presence_of :content
+  validate :contact_reachable, on: :create, unless: :inbound_status?
 
   # What the app shows as "Message non distribué": the provider or the
   # network gave up on it.
@@ -151,6 +152,11 @@ class Message < ApplicationRecord
   end
 
   private
+
+  # A named sender (« ImmerFacile ») has no number to answer to.
+  def contact_reachable
+    errors.add(:base, :unreachable_contact) if conversation&.contact&.named_sender?
+  end
 
   def associate_user_with_conversation
     if sender_type == "User"
