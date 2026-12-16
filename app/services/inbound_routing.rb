@@ -1,7 +1,9 @@
 # Where an inbound SMS goes, from its sender and the line it arrived on:
 #
-# - not a person (an alphanumeric sender, a short number such as 2050): to
-#   super admins by email, never into a conversation;
+# - a named sender a super admin added to a team (« ImmerFacile »): its
+#   contact, chosen among teams the way known numbers are;
+# - any other sender that is not a person (an alphanumeric sender, a short
+#   number such as 2050): to super admins by email, never into a conversation;
 # - a known number: its contact. When several teams know it, the team that
 #   sends through this line, then the line's reception team, then the
 #   oldest contact; archived teams do not count;
@@ -23,10 +25,9 @@ class InboundRouting
   # outcome: :contact (a known, unblocked contact), :new_contact (unsaved,
   # unnamed, in the reception team), :blocked, :not_a_person or :no_team.
   def route
-    return Route.new(outcome: :not_a_person) unless person?
-
-    contact = known_contact
+    contact = person? ? known_contact : named_sender
     return Route.new(outcome: contact.blocked? ? :blocked : :contact, contact:) if contact
+    return Route.new(outcome: :not_a_person) unless person?
 
     team = phone_line&.inbound_team
     return Route.new(outcome: :no_team) if team.nil? || team.archived?
@@ -44,10 +45,18 @@ class InboundRouting
     PhoneLine.find_by(phone: PhonyRails.normalize_number(number.to_s)) if number.present?
   end
 
-  # A number blocked by one team still reaches another team that knows it:
-  # it is blocked only when every team that knows it blocked it.
   def known_contact
-    contacts = Contact.where(phone: sender).includes(:team).reject { |contact| contact.team.archived? }
+    best_of(Contact.where(phone: sender))
+  end
+
+  def named_sender
+    best_of(Contact.named_sender(@raw_sender)) if @raw_sender.present?
+  end
+
+  # A sender blocked by one team still reaches another team that knows it:
+  # it is blocked only when every team that knows it blocked it.
+  def best_of(scope)
+    contacts = scope.includes(:team).reject { |contact| contact.team.archived? }
     (contacts.reject(&:blocked?).presence || contacts)
       .min_by { |contact| [ sends_through_line?(contact.team) ? 0 : 1, reception_team?(contact.team) ? 0 : 1, contact.created_at ] }
   end

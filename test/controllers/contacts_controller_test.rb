@@ -147,6 +147,28 @@ class ContactsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to edit_team_contact_url(@team, @contact)
   end
 
+  test "should keep a named sender without a number when an agent edits it" do
+    immersion = create(:contact, :named_sender, team: @team)
+
+    get edit_team_contact_url(@team, immersion)
+    assert_select "input[name='contact[phone]']", count: 0
+
+    patch team_contact_url(@team, immersion), params: { contact: { name: "Immersion", phone: "0639980001", sender_name: "Autre" } }
+
+    assert_redirected_to edit_team_contact_url(@team, immersion)
+    immersion.reload
+    assert_equal [ "Immersion", nil, "ImmerFacile" ], [ immersion.name, immersion.phone, immersion.sender_name ]
+  end
+
+  test "should show a named sender's contact page" do
+    immersion = create(:contact, :named_sender, team: @team)
+
+    get team_contact_url(@team, immersion)
+
+    assert_response :success
+    assert_select ".Contact__sender-name", text: /ImmerFacile/
+  end
+
   test "should update notes_updated_at and notes_last_editor_id contact" do
     assert_nil(@contact.notes_updated_at)
     assert_nil(@contact.notes_last_editor_id)

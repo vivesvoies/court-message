@@ -321,6 +321,14 @@
   font-size: .85rem;
 }
 
+// In place of the message box, for a named sender nobody can answer.
+.ConversationDetail__no-reply {
+  margin: 0 0 1rem;
+  padding: .75rem 1rem;
+  border-radius: 1rem;
+  background: var(--color-white);
+}
+
 /// Team page: numbers the team blocked.
 // Lined up with the members above it.
 .TeamShow__blocked {

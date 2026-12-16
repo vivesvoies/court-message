@@ -91,6 +91,21 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "undeliverable", @message.reload.status
   end
 
+  test "should not send a message to a named sender" do
+    immersion = create(:contact, :named_sender, team: @team)
+    provider = Minitest::Mock.new # any call to it would fail the test
+
+    OutboundMessagesService.stub(:new, OutboundMessagesService.new(@message, provider)) do
+      assert_no_difference("Message.count") do
+        post messages_url, params: { message: { conversation_id: immersion.conversation.id, content: "Bonjour" } }
+      end
+    end
+
+    assert_response :unprocessable_entity
+    assert_match(/vous ne pouvez pas lui répondre/, flash[:notice])
+    provider.verify
+  end
+
   test "should not create message with blank content" do
     assert_no_difference("Message.count") do
       post messages_url, params: { message: { conversation_id: @conversation.id, content: "" } }
