@@ -160,6 +160,14 @@ class ContactsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "Immersion", nil, "ImmerFacile" ], [ immersion.name, immersion.phone, immersion.sender_name ]
   end
 
+  test "should list a nameless named sender by its sender name" do
+    create(:contact, :named_sender, team: @team, name: nil)
+
+    get team_contacts_url(@team)
+
+    assert_select ".Contact__name", text: "ImmerFacile"
+  end
+
   test "should show a named sender's contact page" do
     immersion = create(:contact, :named_sender, team: @team)
 
