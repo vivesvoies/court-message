@@ -78,6 +78,8 @@ class Contact < ApplicationRecord
   # Set once, at creation: a contact that had a number may have messages
   # queued or to retry, which must never go out without one.
   validate :sender_name_unchanged, on: :update
+  # Such a sender is routed as a phone number, so it would never match.
+  validate :sender_name_not_a_number, if: :named_sender?
   validates :email, uniqueness: { scope: :team_id }, allow_blank: true
 
   before_update :update_notes_information, if: :notes_changed?
@@ -124,6 +126,10 @@ class Contact < ApplicationRecord
   end
 
   private
+
+  def sender_name_not_a_number
+    errors.add(:sender_name, :looks_like_phone) if InboundRouting.person?(sender_name)
+  end
 
   def sender_name_unchanged
     errors.add(:sender_name, :readonly) if sender_name_changed?

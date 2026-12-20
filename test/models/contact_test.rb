@@ -199,6 +199,8 @@ class ContactTest < ActiveSupport::TestCase
     assert_not(build(:contact, :named_sender, team:, sender_name: " immerfacile ").valid?, "the same name in the same team")
     assert(build(:contact, :named_sender).valid?, "the same name in another team")
     assert_not(build(:contact, phone: nil, sender_name: "  ").valid?, "neither")
+    assert_not(build(:contact, :named_sender, sender_name: "06 39 98 00 55").valid?, "a person's number, routed as one")
+    assert(build(:contact, :named_sender, sender_name: "2050").valid?, "a short number")
   end
 
   def test_two_named_senders_saved_with_an_empty_phone_share_a_team

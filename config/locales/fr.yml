@@ -67,6 +67,7 @@ fr:
           attributes:
             sender_name:
               readonly: "ne peut plus changer : il se choisit à la création du contact"
+              looks_like_phone: "ressemble à un numéro de téléphone : saisissez ce numéro dans « Phone » à la place"
         message:
           attributes:
             base:

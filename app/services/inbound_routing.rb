@@ -36,7 +36,13 @@ class InboundRouting
   end
 
   def person?
-    @raw_sender.match?(/\A\+?[\d\s.()-]+\z/) && PhonyRails.plausible_number?(@raw_sender)
+    self.class.person?(@raw_sender)
+  end
+
+  # Whether a sender looks like a person's phone number, rather than a name
+  # (« ImmerFacile ») or a short number (2050).
+  def self.person?(sender)
+    sender.to_s.match?(/\A\+?[\d\s.()-]+\z/) && PhonyRails.plausible_number?(sender.to_s)
   end
 
   private
