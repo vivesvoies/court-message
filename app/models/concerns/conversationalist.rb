@@ -8,6 +8,8 @@ module Conversationalist
       name
     when respond_to?(:phone) && phone.present?
       formatted_phone
+    when respond_to?(:sender_name) && sender_name.present?
+      sender_name
     when email.present?
       email
     else

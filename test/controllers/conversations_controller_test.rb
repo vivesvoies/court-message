@@ -101,6 +101,16 @@ class ConversationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#conversations .Conversation__contact", text: @conversation.title
   end
 
+  test "should show a named sender's conversation without a message box" do
+    immersion = create(:contact, :named_sender, team: @team)
+
+    get team_conversation_url(@team, immersion.conversation)
+
+    assert_response :success
+    assert_select "turbo-frame#new_message", count: 0
+    assert_select ".ConversationDetail__no-reply", text: /ImmerFacile envoie ses SMS sous un nom/
+  end
+
   test "should select current conversation" do
     create_conversations(3)
     @conversation = create(:conversation, contact: @contact)

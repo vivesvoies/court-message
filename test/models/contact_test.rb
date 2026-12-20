@@ -10,6 +10,7 @@
 #  notes_updated_at     :datetime
 #  origin               :string           default("agent"), not null
 #  phone                :string
+#  sender_name          :string
 #  created_at           :datetime         not null
 #  updated_at           :datetime         not null
 #  blocked_by_id        :bigint
@@ -19,13 +20,14 @@
 #
 # Indexes
 #
-#  index_contacts_on_blocked_by_id         (blocked_by_id)
-#  index_contacts_on_created_by_id         (created_by_id)
-#  index_contacts_on_notes_last_editor_id  (notes_last_editor_id)
-#  index_contacts_on_phone                 (phone)
-#  index_contacts_on_team_id               (team_id)
-#  index_contacts_on_team_id_and_phone     (team_id,phone) UNIQUE
-#  index_contacts_unidentified_by_team     (team_id) WHERE (((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))
+#  index_contacts_on_blocked_by_id            (blocked_by_id)
+#  index_contacts_on_created_by_id            (created_by_id)
+#  index_contacts_on_notes_last_editor_id     (notes_last_editor_id)
+#  index_contacts_on_phone                    (phone)
+#  index_contacts_on_team_id                  (team_id)
+#  index_contacts_on_team_id_and_phone        (team_id,phone) UNIQUE
+#  index_contacts_on_team_id_and_sender_name  (team_id, lower((sender_name)::text)) UNIQUE WHERE (sender_name IS NOT NULL)
+#  index_contacts_unidentified_by_team        (team_id) WHERE (((origin)::text = 'inbound'::text) AND ((name IS NULL) OR ((name)::text = ''::text)) AND (blocked_at IS NULL))
 #
 # Foreign Keys
 #
@@ -184,5 +186,44 @@ class ContactTest < ActiveSupport::TestCase
 
     assert_equal(concurrent, contact.find_or_create_conversation!)
     assert_equal(1, Conversation.where(contact_id: contact.id).count)
+  end
+
+  def test_a_named_sender_has_a_name_instead_of_a_number
+    team = create(:team)
+    immersion = create(:contact, :named_sender, team:, name: nil)
+
+    assert_equal("ImmerFacile", immersion.identifier)
+    assert(immersion.conversation.persisted?, "its conversation, for its pages")
+    assert_not(immersion.reachable?)
+    assert_not(build(:contact, :named_sender, team:, sender_name: "Autre", phone: "+33639980001").valid?, "a number too")
+    assert_not(build(:contact, :named_sender, team:, sender_name: " immerfacile ").valid?, "the same name in the same team")
+    assert(build(:contact, :named_sender).valid?, "the same name in another team")
+    assert_not(build(:contact, phone: nil, sender_name: "  ").valid?, "neither")
+    assert_not(build(:contact, :named_sender, sender_name: "06 39 98 00 55").valid?, "a person's number, routed as one")
+    assert(build(:contact, :named_sender, sender_name: "2050").valid?, "a short number")
+  end
+
+  def test_two_named_senders_saved_with_an_empty_phone_share_a_team
+    team = create(:team)
+    create(:contact, :named_sender, team:, phone: "")
+
+    other = create(:contact, :named_sender, team:, sender_name: "AutreSvc", phone: "")
+
+    assert_nil(other.phone)
+  end
+
+  def test_a_contact_never_becomes_or_stops_being_a_named_sender
+    person = create(:contact)
+    assert_not(person.update(phone: nil, sender_name: "ImmerFacile"), "a person with messages to send")
+
+    immersion = create(:contact, :named_sender)
+    assert_not(immersion.update(sender_name: nil, phone: "+33639980001"))
+    assert(immersion.reload.update(name: "Immersion"), "other fields still change")
+  end
+
+  def test_finds_a_named_sender_by_its_name
+    immersion = create(:contact, :named_sender, name: nil)
+
+    assert_equal([ immersion ], Contact.search_team(immersion.team, "immerfa").to_a)
   end
 end

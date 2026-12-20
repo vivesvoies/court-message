@@ -31,7 +31,11 @@
                                   confirm_button: t(".block_button"), turbo_frame: "_top" } } %>
         </div>
       <% end %>
-      <%= turbo_frame_tag "new_message", src: new_message_path(conversation_id: conversation.id), target: "_top" %>
+      <% if conversation.contact.reachable? %>
+        <%= turbo_frame_tag "new_message", src: new_message_path(conversation_id: conversation.id), target: "_top" %>
+      <% else %>
+        <p class="ConversationDetail__no-reply cm-hint-text"><%= t(".no_reply", sender: conversation.contact.sender_name) %></p>
+      <% end %>
     </footer>
   </div>
 </div>

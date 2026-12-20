@@ -50,6 +50,7 @@ fr:
         remember_me: Se souvenir de moi
       contact:
         phone: Le numéro de téléphone
+        sender_name: Le nom d’expéditeur
       message:
         content: Le contenu du message
       team:
@@ -62,6 +63,15 @@ fr:
           other: "Les utilisateurs"
     errors:
       models:
+        contact:
+          attributes:
+            sender_name:
+              readonly: "ne peut plus changer : il se choisit à la création du contact"
+              looks_like_phone: "ressemble à un numéro de téléphone : saisissez ce numéro dans « Phone » à la place"
+        message:
+          attributes:
+            base:
+              unreachable_contact: "Ce contact envoie ses SMS sous un nom, sans numéro : vous ne pouvez pas lui répondre."
         membership:
           attributes:
             user:
@@ -188,6 +198,7 @@ fr:
       block_number: "Ignorer ce numéro"
       block_confirm: "Ignorer ce numéro ? Ses prochains SMS n’arriveront plus et la conversation disparaîtra des listes. Vous pourrez revenir sur ce choix depuis la page de l’équipe."
       block_button: "Ignorer"
+      no_reply: "%{sender} envoie ses SMS sous un nom, sans numéro : vous ne pouvez pas lui répondre."
     create:
       success: "Conversation crée."
 
@@ -204,6 +215,8 @@ fr:
     contact_detail:
       edit: "Modifier la fiche"
       notes: "Notes"
+      sender_name: "Nom d’expéditeur"
+      sender_name_hint: "Ses SMS arrivent dans cette conversation. Vous ne pouvez pas lui répondre."
     new:
       new_list: "Nouvelle liste de diffusion"
       new_contact: "Nouveau contact"

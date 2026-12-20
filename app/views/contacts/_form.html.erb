@@ -11,16 +11,24 @@
       <%= form.text_field :name, class: "cm-input", autofocus: contact.unidentified? %>
     </div>
     
-    <div class="cm-fieldset__element cm-input-group">
-      <%= form.label :phone, t(:phone), class: "Contact__label-phone cm-label" %>
-      <p><%= t(".format") if contact.new_record? %></p>
-      <%# An unknown sender's number is the one that wrote in: naming them must not change it. %>
-      <% if contact.unidentified? %>
-        <%= form.text_field :phone, class: "cm-input", readonly: true, value: contact.phone.phony_formatted(format: :national, spaces: " ") %>
-      <% else %>
-        <%= form.text_field :phone, class: "cm-input" %>
-      <% end %>
-    </div>
+    <%# A named sender writes under a name a super admin set: it has no number to edit. %>
+    <% if contact.named_sender? %>
+      <div class="cm-fieldset__element cm-input-group">
+        <%= form.label :sender_name, t("contacts.contact_detail.sender_name"), class: "cm-label" %>
+        <%= form.text_field :sender_name, class: "cm-input", readonly: true, disabled: true %>
+      </div>
+    <% else %>
+      <div class="cm-fieldset__element cm-input-group">
+        <%= form.label :phone, t(:phone), class: "Contact__label-phone cm-label" %>
+        <p><%= t(".format") if contact.new_record? %></p>
+        <%# An unknown sender's number is the one that wrote in: naming them must not change it. %>
+        <% if contact.unidentified? %>
+          <%= form.text_field :phone, class: "cm-input", readonly: true, value: contact.phone.phony_formatted(format: :national, spaces: " ") %>
+        <% else %>
+          <%= form.text_field :phone, class: "cm-input" %>
+        <% end %>
+      </div>
+    <% end %>
     
     <div class="cm-fieldset__element cm-input-group">
       <%= form.label :email, t(:email), class: "Contact__label-email cm-label" %>

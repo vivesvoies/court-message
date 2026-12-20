@@ -61,7 +61,10 @@ class ContactsController < ApplicationController
 
   # PATCH/PUT team/:team_slug/contacts/:id
   def update
-    if @contact.update(@contact.unidentified? ? contact_params.except(:phone) : contact_params)
+    # Neither an unknown sender's number nor a named sender's (absent) one
+    # changes from this form.
+    keep_phone = @contact.unidentified? || @contact.named_sender?
+    if @contact.update(keep_phone ? contact_params.except(:phone) : contact_params)
       redirect_to edit_team_contact_path(@team, @contact), notice: I18n.t("contacts.update.success")
     else
       render "errors/error", status: 422

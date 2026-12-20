@@ -4,12 +4,22 @@
   </div>
 
   <div class="ContactDetail__info">
-    <div class="cm-fieldset__element cm-input-group">
-      <label class="cm-label"><%= t(:phone) %></label>
-      <div class="Contact__phone cm-input">
-        <%= contact.phone %>
+    <% if contact.named_sender? %>
+      <div class="cm-fieldset__element cm-input-group">
+        <label class="cm-label"><%= t(".sender_name") %></label>
+        <div class="Contact__sender-name cm-input">
+          <%= contact.sender_name %>
+        </div>
+        <p class="cm-hint-text"><%= t(".sender_name_hint") %></p>
       </div>
-    </div>
+    <% else %>
+      <div class="cm-fieldset__element cm-input-group">
+        <label class="cm-label"><%= t(:phone) %></label>
+        <div class="Contact__phone cm-input">
+          <%= contact.phone %>
+        </div>
+      </div>
+    <% end %>
 
     <div class="cm-fieldset__element cm-input-group">
       <label class="cm-label"><%= t(:email) %></label>
